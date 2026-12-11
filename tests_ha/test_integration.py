@@ -254,6 +254,51 @@ async def test_cloud_flow_with_verification(hass: HomeAssistant, ble_callbacks) 
         assert hass.states.get(switch.entity_id).state == "off"
 
 
+async def test_reuse_camera_session(hass: HomeAssistant, ble_callbacks) -> None:
+    """The session of Xiaomi Cloud Camera is copied: no password login at all."""
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    hass.config.components.add("bluetooth_adapters")
+    MockConfigEntry(
+        domain="xiaomi_cloud_camera",
+        title="u@x.com (de)",
+        data={"username": "u@x.com", "region": "de", "credentials": CREDS},
+    ).add_to_hass(hass)
+    cloud = _mock_cloud()
+    with (
+        patch("custom_components.xiaomi_mosquito.config_flow.XiaomiAuth") as auth_cls,
+        patch(
+            "custom_components.xiaomi_mosquito.config_flow.XiaomiCloud", return_value=cloud
+        ) as cloud_cls,
+        patch("custom_components.xiaomi_mosquito.coordinator.XiaomiCloud", return_value=cloud),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        assert "reuse" in result["menu_options"]
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "reuse"}
+        )
+        assert result["step_id"] == "select"
+        auth_cls.assert_not_called()
+        assert cloud_cls.call_args.args[1].pass_token == "PASS"
+        assert cloud_cls.call_args.args[2] == "de"
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"did": "blt.3.abc"}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["data"]["credentials"] == CREDS
+        assert result["data"]["cloud_username"] == "u@x.com"
+        await hass.async_block_till_done()
+
+
+async def test_no_reuse_without_camera(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["menu_options"] == ["cloud", "manual"]
+
+
 async def test_reauth(hass: HomeAssistant, ble_callbacks) -> None:
     from homeassistant.config_entries import SOURCE_REAUTH
     from pytest_homeassistant_custom_component.common import MockConfigEntry

@@ -9,6 +9,13 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-11
+
+### Added
+- Set up (and re-authenticate) by reusing the Xiaomi session of the Xiaomi
+  Cloud Camera integration: no password and no new login, useful while Xiaomi
+  blocks new logins after too many attempts.
+
 ## [2026.12.0] - 2026-12-11
 
 ### Added
@@ -28,5 +35,6 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 - English and Spanish interface and documentation.
 - Unofficial logo in the Xiaomi Home colours (`brand/` folder, Home Assistant 2026.3+).
 
-[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.0...HEAD
+[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.1...HEAD
+[2026.12.1]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.0...2026.12.1
 [2026.12.0]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/releases/tag/2026.12.0

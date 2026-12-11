@@ -79,7 +79,13 @@ The device shows up under *Discovered*. Otherwise:
    - The **password is never stored**: only the session (`passToken`) is kept
      and renewed automatically. If it ever expires, Home Assistant shows a
      *Re-authenticate* notice and only asks for the password again.
-2. **Manual**: MAC, token (24 hex) and beacon key (24 hex). You can get them
+2. **Reuse the Xiaomi Cloud Camera session** (only shown if
+   [ha-xiaomi-cloud-camera](https://github.com/leoledmag/ha-xiaomi-cloud-camera)
+   is set up): copies its Xiaomi session, so there is no password and no new
+   login. Useful when Xiaomi temporarily blocks new logins after too many
+   attempts. The copy is independent: each integration renews its own session.
+   It is also offered when re-authenticating.
+3. **Manual**: MAC, token (24 hex) and beacon key (24 hex). You can get them
    with `tools/xiaomi_cloud.py` or Xiaomi‑cloud‑tokens‑extractor.
 
 > ⚠️ The device must stay bound in Mi Home: token and beacon key belong to

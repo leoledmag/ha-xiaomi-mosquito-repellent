@@ -76,6 +76,10 @@ from .mibeacon import is_wx08zm
 
 _LOGGER = logging.getLogger(__name__)
 
+# Xiaomi Cloud Camera (same author) stores the same session format.
+CAMERA_DOMAIN = "xiaomi_cloud_camera"
+CONF_REUSE_ENTRY = "entry_id"
+
 MAC_RE = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 HEX_RE = re.compile(r"^[0-9a-f]*$")
 
@@ -133,7 +137,46 @@ class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
     # ----------------------------------------------------------------- user
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose how to obtain the keys."""
-        return self.async_show_menu(step_id="user", menu_options=["cloud", "manual"])
+        menu = ["cloud", "manual"]
+        if self._session_sources():
+            menu.insert(1, "reuse")
+        return self.async_show_menu(step_id="user", menu_options=menu)
+
+    def _session_sources(self) -> dict[str, ConfigEntry]:
+        """Xiaomi Cloud Camera entries with a session that can be copied."""
+        return {
+            entry.entry_id: entry
+            for entry in self.hass.config_entries.async_entries(CAMERA_DOMAIN)
+            if isinstance(entry.data.get(CONF_CREDENTIALS), Mapping)
+            and entry.data[CONF_CREDENTIALS].get("pass_token")
+        }
+
+    async def async_step_reuse(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Copy the session of the Xiaomi Cloud Camera integration (no password login)."""
+        sources = self._session_sources()
+        if not sources:
+            return self.async_abort(reason="no_session")
+        if user_input is None and len(sources) == 1:
+            user_input = {CONF_REUSE_ENTRY: next(iter(sources))}
+        if user_input is not None:
+            entry = sources[user_input[CONF_REUSE_ENTRY]]
+            creds = XiaomiCredentials.from_dict(dict(entry.data[CONF_CREDENTIALS]))
+            self._username = entry.data.get("username", "")
+            self._region = entry.data.get(CONF_CLOUD_REGION) or entry.data.get("region") or "de"
+            if self._region not in CLOUD_REGIONS:
+                self._region = "de"
+            _LOGGER.debug("Reusing the Xiaomi session of %s", entry.title)
+            return await self._logged_in(creds)
+        return self.async_show_form(
+            step_id="reuse",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_REUSE_ENTRY): vol.In(
+                        {entry_id: entry.title for entry_id, entry in sources.items()}
+                    )
+                }
+            ),
+        )
 
     def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None:
@@ -264,6 +307,8 @@ class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
         """The Xiaomi session expired and could not be renewed."""
         self._username = entry_data.get(CONF_CLOUD_USERNAME, "")
         self._region = entry_data.get(CONF_CLOUD_REGION, "de")
+        if self._session_sources():
+            return self.async_show_menu(step_id="reauth", menu_options=["reauth_confirm", "reuse"])
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(

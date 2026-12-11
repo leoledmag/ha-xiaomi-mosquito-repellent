@@ -7,6 +7,7 @@
         "description": "¿Cómo quieres obtener las claves del dispositivo (token BLE y beacon key)?",
         "menu_options": {
           "cloud": "Cuenta Xiaomi (recomendado: claves automáticas + respaldo por la nube)",
+          "reuse": "Reutilizar la sesión de Xiaomi Cloud Camera (sin contraseña ni nuevo inicio de sesión)",
           "manual": "Introducir claves manualmente (solo Bluetooth)"
         }
       },
@@ -54,6 +55,21 @@
         "data": {
           "cloud_password": "Contraseña"
         }
+      },
+      "reuse": {
+        "title": "Usar la sesión de Xiaomi Cloud Camera",
+        "description": "Copia la sesión de la cuenta Xiaomi que ya tiene iniciada la integración Xiaomi Cloud Camera. No pide contraseña ni hace un nuevo inicio de sesión, así que funciona aunque Xiaomi esté bloqueando nuevos inicios de sesión.",
+        "data": {
+          "entry_id": "Cuenta"
+        }
+      },
+      "reauth": {
+        "title": "La sesión de Xiaomi ha caducado",
+        "description": "No se ha podido renovar la sesión de Xiaomi. ¿Cómo quieres volver a iniciar sesión?",
+        "menu_options": {
+          "reauth_confirm": "Iniciar sesión con la contraseña",
+          "reuse": "Reutilizar la sesión de Xiaomi Cloud Camera (sin contraseña ni nuevo inicio de sesión)"
+        }
       }
     },
     "error": {
@@ -71,7 +87,8 @@
       "invalid_mac": "La nube no devolvió una MAC válida para el dispositivo",
       "cannot_connect": "No se pudo conectar con la nube de Xiaomi",
       "wrong_account": "Es una cuenta de Xiaomi distinta de la configurada",
-      "reauth_successful": "Sesión renovada"
+      "reauth_successful": "Sesión renovada",
+      "no_session": "No se ha encontrado ninguna entrada de Xiaomi Cloud Camera con la sesión iniciada."
     }
   },
   "options": {
