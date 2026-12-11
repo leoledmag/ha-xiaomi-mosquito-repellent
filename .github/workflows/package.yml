@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # The artifact holds custom_components/xiaomi_mosquito, ready to copy into /config.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: xiaomi_mosquito
           path: |
