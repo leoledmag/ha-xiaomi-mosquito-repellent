@@ -1,0 +1,194 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Repelente de mosquitos Xiaomi WX08ZM",
+        "description": "¿Cómo quieres obtener las claves del dispositivo (token BLE y beacon key)?",
+        "menu_options": {
+          "cloud": "Cuenta Xiaomi (recomendado: claves automáticas + respaldo por la nube)",
+          "manual": "Introducir claves manualmente (solo Bluetooth)"
+        }
+      },
+      "cloud": {
+        "title": "Cuenta Xiaomi",
+        "description": "Cuenta donde está vinculado el repelente en Mi Home. El servidor debe ser el seleccionado en la app Mi Home (Europa = de).",
+        "data": {
+          "cloud_username": "Email, teléfono o Xiaomi ID",
+          "cloud_password": "Contraseña",
+          "cloud_region": "Servidor"
+        }
+      },
+      "verify": {
+        "title": "Xiaomi pide verificación",
+        "description": "Xiaomi pide confirmar este inicio de sesión. Abre este enlace en un navegador, completa la verificación (código por SMS/email) y luego pulsa Enviar:\n\n{url}"
+      },
+      "select": {
+        "title": "Elige el dispositivo",
+        "data": {
+          "did": "Dispositivo"
+        }
+      },
+      "manual": {
+        "title": "Configuración manual",
+        "description": "El token (24 hex) permite el control por Bluetooth; la beacon key (24 hex) descifra el estado que emite el dispositivo. Ambos se pueden obtener con Xiaomi-cloud-tokens-extractor.",
+        "data": {
+          "mac": "MAC Bluetooth",
+          "token": "Token",
+          "beaconkey": "Beacon key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Usuario o contraseña incorrectos",
+      "cannot_connect": "No se pudo conectar con la nube de Xiaomi",
+      "invalid_mac": "MAC no válida",
+      "invalid_token": "El token debe tener 24 caracteres hexadecimales",
+      "invalid_beaconkey": "La beacon key debe tener 24 o 32 caracteres hexadecimales"
+    },
+    "abort": {
+      "already_configured": "El dispositivo ya está configurado",
+      "not_supported": "No es un WX08ZM",
+      "no_devices": "No se encontró ningún zimi.mosq.v1 en esta cuenta/servidor",
+      "invalid_mac": "La nube no devolvió una MAC válida para el dispositivo"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones WX08ZM",
+        "description": "Control de encendido: en 'auto' se intenta primero el comando Bluetooth (adaptador o proxy ESPHome) y después la nube/hub de Xiaomi. Los campos del comando Bluetooth pueden quedar vacíos hasta conocer el comando (ver README).",
+        "data": {
+          "control_mode": "Modo de control",
+          "cloud_poll_minutes": "Consulta a la nube si no llega Bluetooth (minutos, 0 = nunca)",
+          "ble_stale_minutes": "Minutos sin anuncios para considerar perdido el Bluetooth",
+          "tablet_low_threshold": "Umbral de pastilla baja (%)",
+          "ble_power_characteristic": "UUID de la característica Bluetooth de encendido",
+          "ble_power_on_payload": "Datos para encender (hex)",
+          "ble_power_off_payload": "Datos para apagar (hex)",
+          "ble_encrypt_payload": "Cifrar datos con la sesión (RC4/token)"
+        }
+      }
+    },
+    "error": {
+      "invalid_hex": "Debe ser hexadecimal"
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "cn": "China",
+        "de": "Europa",
+        "us": "Estados Unidos",
+        "ru": "Rusia",
+        "sg": "Singapur",
+        "i2": "India"
+      }
+    },
+    "control_mode": {
+      "options": {
+        "auto": "Automático (Bluetooth y luego nube/hub)",
+        "ble": "Solo Bluetooth",
+        "cloud": "Solo nube/hub Xiaomi"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tablet": {
+        "name": "Pastilla restante"
+      },
+      "battery": {
+        "name": "Batería"
+      },
+      "rssi": {
+        "name": "Intensidad de señal"
+      },
+      "source": {
+        "name": "Origen de datos",
+        "state": {
+          "bluetooth": "Bluetooth",
+          "cloud": "Nube",
+          "command": "Comando"
+        }
+      },
+      "last_seen": {
+        "name": "Última actualización"
+      }
+    },
+    "binary_sensor": {
+      "tablet_low": {
+        "name": "Cambiar pastilla"
+      },
+      "bluetooth": {
+        "name": "Bluetooth al alcance"
+      }
+    },
+    "button": {
+      "ble_discover": {
+        "name": "Descubrimiento Bluetooth (GATT)"
+      },
+      "cloud_refresh": {
+        "name": "Actualizar desde la nube"
+      }
+    }
+  },
+  "services": {
+    "ble_discover": {
+      "name": "Descubrimiento Bluetooth",
+      "description": "Conecta, inicia sesión con el token y devuelve la tabla GATT completa.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        }
+      }
+    },
+    "ble_write": {
+      "name": "Escritura Bluetooth directa",
+      "description": "Escribe bytes en una característica (avanzado).",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        },
+        "characteristic": {
+          "name": "Característica",
+          "description": "UUID"
+        },
+        "payload": {
+          "name": "Datos",
+          "description": "Bytes en hexadecimal"
+        },
+        "encrypt": {
+          "name": "Cifrar",
+          "description": "RC4 con el token, como Mi Home"
+        },
+        "login": {
+          "name": "Login",
+          "description": "Hacer antes el login legacy de Mi"
+        }
+      }
+    },
+    "fetch_plugin": {
+      "name": "Descargar plugin de Mi Home",
+      "description": "Descarga el plugin oficial del dispositivo en /config/xiaomi_wx08zm/plugin para analizarlo.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        }
+      }
+    },
+    "cloud_refresh": {
+      "name": "Actualizar desde la nube",
+      "description": "Lee el estado guardado en la nube de Xiaomi.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        }
+      }
+    }
+  }
+}

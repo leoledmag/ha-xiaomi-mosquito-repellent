@@ -1,0 +1,135 @@
+# Xiaomi Mosquito Repellent WX08ZM for Home Assistant
+
+**English** | [Español](README.es.md)
+
+Custom integration (HACS) for the **Mijia Mosquito Repellent Smart Version
+WX08ZM** (`zimi.mosq.v1`, "米家驱蚊器智能版").
+
+It is based on how the **Mi Home 11.10.701** app works: the Bluetooth login
+protocol, the encryption and the cloud endpoints come from analysing the APK
+(see [docs/PROTOCOL.md](docs/PROTOCOL.md)).
+
+## Features
+
+| Feature | How | Status |
+| --- | --- | --- |
+| On/off state | Encrypted MiBeacon BLE advertisements (passive, no connection) | ✅ |
+| Tablet remaining (%) | BLE advertisements (object 0x1005) | ✅ |
+| Battery | BLE advertisements (object 0x100A) | ✅ |
+| "Replace tablet" alert | Configurable threshold | ✅ |
+| Works with the host Bluetooth **and ESPHome Bluetooth proxies** | HA Bluetooth API | ✅ |
+| Automatic keys (BLE token + beacon key) | Xiaomi account login | ✅ |
+| State from the Xiaomi cloud / hub when BLE is out of range | `miotspec/prop/get` | ✅ |
+| Bluetooth login with the token (like Mi Home) | Mi BLE *legacy auth* (RC4) | ✅ |
+| Turn on/off over Bluetooth | GATT write after login | ⚠️ see below |
+| Turn on/off via cloud/hub | `miotspec/prop/set` (Xiaomi forwards it to the hub) | ⚠️ see below |
+
+### Real limitations (important)
+
+* **Cloud / hub:** in the official MIoT spec of `zimi.mosq.v1` the `on`
+  property (siid 4, piid 1) is **read/notify only**, and the product config in
+  Mi Home has `bt_gateway: 0`. Xiaomi therefore does **not** allow switching it
+  through a hub. The integration still tries (modes `auto`/`cloud`) and shows
+  Xiaomi's exact error if it is rejected. What the hub does provide is the
+  **state**, which the integration reads when Bluetooth is silent.
+* **Bluetooth:** authentication (token login) is implemented and tested
+  against the APK logic. The **exact** on/off command is not in the APK: it
+  lives in the device's React‑Native plugin, which Mi Home downloads from Xiaomi
+  the first time you open the device. That is why the command is
+  **configurable in Options**, and the integration ships tools to obtain it
+  automatically from your account (see "Bluetooth control").
+
+## Installation
+
+### HACS
+1. HACS → Integrations → ⋮ → *Custom repositories*.
+2. Add this repository URL as an **Integration**.
+3. Install *Xiaomi Mosquito Repellent WX08ZM* and restart Home Assistant.
+
+### Manual
+Copy `custom_components/xiaomi_wx08zm` to `/config/custom_components/` and restart.
+
+## Configuration
+
+Requirements: the HA **Bluetooth** integration (local adapter or an
+[ESPHome Bluetooth proxy](https://esphome.io/components/bluetooth_proxy.html)
+with `active: true` so it can connect).
+
+The device shows up under *Discovered*. Otherwise:
+*Settings → Devices & services → Add integration → Xiaomi Mosquito Repellent WX08ZM*.
+
+1. **Xiaomi account (recommended)**: username, password and server
+   (Europe = `de`). If Xiaomi asks for verification a link is shown: open it,
+   verify, then press Submit. BLE token, beacon key and `did` are fetched
+   automatically.
+2. **Manual**: MAC, token (24 hex) and beacon key (24 hex). You can get them
+   with `tools/xiaomi_cloud.py` or Xiaomi‑cloud‑tokens‑extractor.
+
+> ⚠️ The device must stay bound in Mi Home: token and beacon key belong to
+> that binding. The integration **never** runs the BLE "registration" (which
+> would unbind the device).
+
+### Options
+* **Control mode**: `auto` (Bluetooth, then cloud/hub on failure), `ble`, `cloud`.
+* **Cloud polling** (min): only used while no BLE advertisements arrive.
+* **Minutes without advertisements** before Bluetooth is considered lost.
+* **Low tablet threshold**.
+* **Bluetooth power command**: characteristic UUID + hex payloads for on/off +
+  whether they are encrypted with the session (RC4 with the token, like Mi
+  Home's `encryptMessage`).
+
+## Entities
+
+* `switch.<name>` – power (attributes: source, last BLE/cloud update, last error).
+* `sensor` – tablet remaining (%), battery (%), RSSI, data source, last update.
+* `binary_sensor` – replace tablet, Bluetooth reachable.
+* `button` – refresh from cloud, GATT discovery (disabled by default).
+
+## Bluetooth control: getting the command
+
+Everything can be done from Home Assistant (Developer tools → Actions):
+
+1. `xiaomi_wx08zm.fetch_plugin` → downloads the official `zimi.mosq.v1` plugin
+   from your account into `/config/xiaomi_wx08zm/plugin/`.
+2. `xiaomi_wx08zm.ble_discover` → connects (adapter or proxy), logs in with the
+   token and returns the full GATT table.
+3. With that, the characteristic and on/off bytes are identified
+   (`tools/analyze_plugin.py /config/xiaomi_wx08zm/plugin` searches for them).
+   Test them with `xiaomi_wx08zm.ble_write` and save them in *Options*. Please
+   share the output (open an issue) so the command can be built in for everyone.
+
+From a PC you can also use:
+
+```bash
+pip install aiohttp cryptography bleak
+python3 tools/xiaomi_cloud.py --region de --plugin
+python3 tools/analyze_plugin.py wx08zm_plugin
+python3 tools/ble_probe.py AA:BB:CC:DD:EE:FF --token <token> --dump
+```
+
+## Actions (services)
+
+| Action | Description |
+| --- | --- |
+| `xiaomi_wx08zm.ble_discover` | BLE login + GATT dump (returns a response) |
+| `xiaomi_wx08zm.ble_write` | Raw write to a characteristic (hex, optionally encrypted) |
+| `xiaomi_wx08zm.fetch_plugin` | Download the official Mi Home plugin |
+| `xiaomi_wx08zm.cloud_refresh` | Read the state stored in the cloud |
+
+## Notes
+* HA's built-in `xiaomi_ble` integration also detects this model (with the
+  tablet level mislabelled as "temperature"). If you use this integration,
+  ignore/remove that device in `xiaomi_ble` to avoid duplicates.
+* ESPHome proxies need active connections (`bluetooth_proxy: active: true`)
+  for control/discovery.
+
+## Development
+
+```bash
+pip install pytest pytest-asyncio pycryptodomex aiohttp cryptography
+pytest tests                    # protocol (no Home Assistant)
+pip install pytest-homeassistant-custom-component
+pytest tests_ha -o asyncio_mode=auto   # integration inside HA
+```
+
+MIT license. Not affiliated with Xiaomi.

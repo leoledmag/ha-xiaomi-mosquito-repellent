@@ -1,0 +1,194 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Xiaomi Mosquito Repellent WX08ZM",
+        "description": "How do you want to get the device keys (BLE token and beacon key)?",
+        "menu_options": {
+          "cloud": "Xiaomi account (recommended: automatic keys + cloud fallback)",
+          "manual": "Enter keys manually (Bluetooth only)"
+        }
+      },
+      "cloud": {
+        "title": "Xiaomi account",
+        "description": "Account where the repellent is bound in Mi Home. The server must be the one selected in the Mi Home app (Europe = de).",
+        "data": {
+          "cloud_username": "Email, phone or Xiaomi ID",
+          "cloud_password": "Password",
+          "cloud_region": "Server"
+        }
+      },
+      "verify": {
+        "title": "Xiaomi verification required",
+        "description": "Xiaomi asks to confirm this login. Open this link in a browser, complete the verification (code by SMS/email) and then press Submit:\n\n{url}"
+      },
+      "select": {
+        "title": "Choose the device",
+        "data": {
+          "did": "Device"
+        }
+      },
+      "manual": {
+        "title": "Manual configuration",
+        "description": "The token (24 hex) allows Bluetooth control; the beacon key (24 hex) decrypts the state broadcast by the device. Both can be obtained with Xiaomi-cloud-tokens-extractor.",
+        "data": {
+          "mac": "Bluetooth MAC",
+          "token": "Token",
+          "beaconkey": "Beacon key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid username or password",
+      "cannot_connect": "Could not connect to the Xiaomi cloud",
+      "invalid_mac": "Invalid MAC address",
+      "invalid_token": "The token must be 24 hexadecimal characters",
+      "invalid_beaconkey": "The beacon key must be 24 or 32 hexadecimal characters"
+    },
+    "abort": {
+      "already_configured": "Device already configured",
+      "not_supported": "Not a WX08ZM",
+      "no_devices": "No zimi.mosq.v1 device found in this account/server",
+      "invalid_mac": "The cloud did not return a valid MAC for the device"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "WX08ZM options",
+        "description": "Power control: in 'auto' the Bluetooth command is tried first (via adapter or ESPHome proxy) and then the Xiaomi cloud/hub. The Bluetooth power command fields can be left empty until the command is known (see README).",
+        "data": {
+          "control_mode": "Control mode",
+          "cloud_poll_minutes": "Cloud polling when Bluetooth is silent (minutes, 0 = off)",
+          "ble_stale_minutes": "Minutes without advertisements before Bluetooth is considered lost",
+          "tablet_low_threshold": "Low tablet threshold (%)",
+          "ble_power_characteristic": "Bluetooth power characteristic UUID",
+          "ble_power_on_payload": "Payload to turn on (hex)",
+          "ble_power_off_payload": "Payload to turn off (hex)",
+          "ble_encrypt_payload": "Encrypt payload with the session (RC4/token)"
+        }
+      }
+    },
+    "error": {
+      "invalid_hex": "Must be hexadecimal"
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "cn": "China",
+        "de": "Europe",
+        "us": "United States",
+        "ru": "Russia",
+        "sg": "Singapore",
+        "i2": "India"
+      }
+    },
+    "control_mode": {
+      "options": {
+        "auto": "Automatic (Bluetooth, then cloud/hub)",
+        "ble": "Bluetooth only",
+        "cloud": "Xiaomi cloud/hub only"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tablet": {
+        "name": "Tablet remaining"
+      },
+      "battery": {
+        "name": "Battery"
+      },
+      "rssi": {
+        "name": "Signal strength"
+      },
+      "source": {
+        "name": "Data source",
+        "state": {
+          "bluetooth": "Bluetooth",
+          "cloud": "Cloud",
+          "command": "Command"
+        }
+      },
+      "last_seen": {
+        "name": "Last update"
+      }
+    },
+    "binary_sensor": {
+      "tablet_low": {
+        "name": "Replace tablet"
+      },
+      "bluetooth": {
+        "name": "Bluetooth reachable"
+      }
+    },
+    "button": {
+      "ble_discover": {
+        "name": "Bluetooth discovery (GATT)"
+      },
+      "cloud_refresh": {
+        "name": "Refresh from cloud"
+      }
+    }
+  },
+  "services": {
+    "ble_discover": {
+      "name": "Bluetooth discovery",
+      "description": "Connects, logs in with the token and returns the full GATT table.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        }
+      }
+    },
+    "ble_write": {
+      "name": "Bluetooth raw write",
+      "description": "Writes raw bytes to a characteristic (advanced).",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        },
+        "characteristic": {
+          "name": "Characteristic",
+          "description": "UUID"
+        },
+        "payload": {
+          "name": "Payload",
+          "description": "Hexadecimal bytes"
+        },
+        "encrypt": {
+          "name": "Encrypt",
+          "description": "RC4 with the token, like Mi Home"
+        },
+        "login": {
+          "name": "Login",
+          "description": "Run the Mi legacy login first"
+        }
+      }
+    },
+    "fetch_plugin": {
+      "name": "Download Mi Home plugin",
+      "description": "Downloads the official device plugin to /config/xiaomi_wx08zm/plugin for analysis.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        }
+      }
+    },
+    "cloud_refresh": {
+      "name": "Refresh from cloud",
+      "description": "Reads the state stored in the Xiaomi cloud.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        }
+      }
+    }
+  }
+}

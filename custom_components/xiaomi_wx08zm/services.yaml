@@ -1,0 +1,46 @@
+ble_discover:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: xiaomi_wx08zm
+ble_write:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: xiaomi_wx08zm
+    characteristic:
+      required: true
+      example: "00000013-0000-1000-8000-00805f9b34fb"
+      selector:
+        text:
+    payload:
+      required: true
+      example: "0101"
+      selector:
+        text:
+    encrypt:
+      default: false
+      selector:
+        boolean:
+    login:
+      default: true
+      selector:
+        boolean:
+fetch_plugin:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: xiaomi_wx08zm
+cloud_refresh:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: xiaomi_wx08zm

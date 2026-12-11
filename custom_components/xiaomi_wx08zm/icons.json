@@ -1,0 +1,19 @@
+{
+  "entity": {
+    "switch": { "power": { "default": "mdi:mosquito" } },
+    "sensor": {
+      "tablet": { "default": "mdi:pill" },
+      "source": { "default": "mdi:source-branch" }
+    },
+    "button": {
+      "ble_discover": { "default": "mdi:bluetooth-settings" },
+      "cloud_refresh": { "default": "mdi:cloud-refresh" }
+    }
+  },
+  "services": {
+    "ble_discover": { "service": "mdi:bluetooth-settings" },
+    "ble_write": { "service": "mdi:bluetooth-transfer" },
+    "fetch_plugin": { "service": "mdi:download" },
+    "cloud_refresh": { "service": "mdi:cloud-refresh" }
+  }
+}
