@@ -324,7 +324,8 @@ async def test_reuse_camera_session(hass: HomeAssistant, ble_callbacks) -> None:
         await hass.async_block_till_done()
 
 
-async def test_no_reuse_without_camera(hass: HomeAssistant) -> None:
+async def test_no_reuse_without_camera(hass: HomeAssistant, ble_callbacks) -> None:
+    hass.config.components.add("bluetooth_adapters")
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
