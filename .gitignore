@@ -3,3 +3,4 @@ __pycache__/
 .pytest_cache/
 .venv/
 wx08zm_plugin/
+ha_bt_requirements.txt
