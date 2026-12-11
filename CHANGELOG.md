@@ -9,6 +9,10 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 
 ## [Unreleased]
 
+### Fixed
+- Read switch state and tablet level from the cloud while Bluetooth has not
+  reported them yet (the device only advertises them when they change).
+
 ## [2026.12.1] - 2026-12-11
 
 ### Added

@@ -229,7 +229,10 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
 
     # ---------------------------------------------------------------- cloud
     async def _async_update_data(self) -> WX08ZMState:
-        if self.cloud and self.did and not self.ble_fresh:
+        # The repellent only advertises switch/tablet (object 0x1005) when they
+        # change, so ask the cloud while they are still unknown.
+        missing = self.state.power is None or self.state.tablet is None
+        if self.cloud and self.did and (not self.ble_fresh or missing):
             await self.async_cloud_refresh(raise_on_error=False)
         return self.state
 
@@ -353,7 +356,7 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
                     _LOGGER.warning("%s: Bluetooth power command failed: %s", self.mac, err)
             else:
                 errors.append(
-                    "Bluetooth: no power command configured yet (see README, 'Control por Bluetooth')"
+                    "Bluetooth: no power command configured yet (see README, 'Bluetooth control')"
                 )
             if mode == CONTROL_BLE:
                 raise HomeAssistantError("; ".join(errors))
