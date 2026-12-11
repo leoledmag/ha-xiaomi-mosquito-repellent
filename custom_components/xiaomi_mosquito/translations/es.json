@@ -28,9 +28,10 @@
         }
       },
       "select": {
-        "title": "Elige el dispositivo",
+        "title": "Repelentes de la cuenta",
+        "description": "Se han encontrado {count} repelentes compatibles. Están todos seleccionados; los que se vinculen después a la cuenta se añadirán solos.",
         "data": {
-          "did": "Dispositivo"
+          "devices": "Repelentes"
         }
       },
       "manual": {
@@ -78,17 +79,19 @@
       "invalid_mac": "MAC no válida",
       "invalid_token": "El token debe tener 24 caracteres hexadecimales",
       "invalid_beaconkey": "La beacon key debe tener 24 o 32 caracteres hexadecimales",
-      "login_failed": "Xiaomi rechazó el inicio de sesión, inténtalo más tarde"
+      "login_failed": "Xiaomi rechazó el inicio de sesión, inténtalo más tarde",
+      "no_device_selected": "Elige al menos un repelente."
     },
     "abort": {
-      "already_configured": "El dispositivo ya está configurado",
+      "already_configured": "Esta cuenta de Xiaomi o este dispositivo ya están configurados.",
       "not_supported": "No es un WX08ZM",
-      "no_devices": "No se encontró ningún zimi.mosq.v1 en esta cuenta/servidor",
+      "no_devices": "No hay repelentes compatibles nuevos en esta cuenta de Xiaomi (o ya están todos configurados).",
       "invalid_mac": "La nube no devolvió una MAC válida para el dispositivo",
       "cannot_connect": "No se pudo conectar con la nube de Xiaomi",
       "wrong_account": "Es una cuenta de Xiaomi distinta de la configurada",
       "reauth_successful": "Sesión renovada",
-      "no_session": "No se ha encontrado ninguna entrada de Xiaomi Cloud Camera con la sesión iniciada."
+      "no_session": "No se ha encontrado ninguna entrada de Xiaomi Cloud Camera con la sesión iniciada.",
+      "account_sync": "Este repelente lo añade la cuenta de Xiaomi ya configurada (si pertenece a ella)."
     }
   },
   "options": {
@@ -104,7 +107,11 @@
           "ble_power_characteristic": "UUID de la característica Bluetooth de encendido",
           "ble_power_on_payload": "Datos para encender (hex)",
           "ble_power_off_payload": "Datos para apagar (hex)",
-          "ble_encrypt_payload": "Cifrar datos con la sesión (RC4/token)"
+          "ble_encrypt_payload": "Cifrar datos con la sesión (RC4/token)",
+          "auto_add_devices": "Añadir automáticamente los repelentes nuevos de la cuenta"
+        },
+        "data_description": {
+          "auto_add_devices": "Cuando se vincula un repelente a la cuenta de Xiaomi aparece en Home Assistant tras el siguiente reinicio o recarga."
         }
       }
     },

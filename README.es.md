@@ -71,7 +71,11 @@ El dispositivo aparece solo en *Dispositivos descubiertos*. Si no,
 *Ajustes → Dispositivos y servicios → Añadir integración → Xiaomi Mosquito Repellent*.
 
 1. **Cuenta Xiaomi (recomendado)**: usuario, contraseña y servidor (Europa = `de`).
-   Se obtienen solos el token BLE, la beacon key y el `did`.
+   Se muestran **todos los repelentes compatibles de la cuenta** (todos
+   seleccionados) y se añaden en una sola entrada, con su token BLE, beacon key y
+   `did`. Los que vincules después a la cuenta se añaden solos (opción *Añadir
+   automáticamente los repelentes nuevos de la cuenta*); si borras uno en Home
+   Assistant, no se vuelve a añadir.
    - Si Xiaomi pide **verificación en dos pasos**, envía un código por SMS o
      correo y Home Assistant te lo pide directamente. Si pide un **captcha**, la
      imagen aparece en el formulario.

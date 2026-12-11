@@ -63,6 +63,12 @@ def ble_callbacks():
         yield callbacks
 
 
+def _coord(entry):
+    """The only repellent of a test entry."""
+    (coordinator,) = entry.runtime_data.coordinators.values()
+    return coordinator
+
+
 async def _manual_entry(hass: HomeAssistant):
     hass.config.components.add("bluetooth_adapters")
     result = await hass.config_entries.flow.async_init(
@@ -137,7 +143,7 @@ async def test_options_and_ble_command(hass: HomeAssistant, ble_callbacks) -> No
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    coordinator = entry.runtime_data
+    coordinator = _coord(entry)
     assert coordinator.ble_power_configured
 
     fake_client = MagicMock()
@@ -166,7 +172,7 @@ async def test_native_ble_power(hass: HomeAssistant, ble_callbacks) -> None:
     from custom_components.xiaomi_mosquito.ble import ZimiStatus
 
     entry = await _manual_entry(hass)
-    coordinator = entry.runtime_data
+    coordinator = _coord(entry)
     assert coordinator.ble_power_configured and not coordinator.ble_custom_command
     fake_client = MagicMock()
     fake_client.disconnect = AsyncMock()
@@ -247,7 +253,7 @@ async def test_cloud_flow_with_verification(hass: HomeAssistant, ble_callbacks) 
     with (
         patch("custom_components.xiaomi_mosquito.config_flow.XiaomiAuth", return_value=auth),
         patch("custom_components.xiaomi_mosquito.config_flow.XiaomiCloud", return_value=cloud),
-        patch("custom_components.xiaomi_mosquito.coordinator.XiaomiCloud", return_value=cloud),
+        patch("custom_components.xiaomi_mosquito.XiaomiCloud", return_value=cloud),
     ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -267,11 +273,13 @@ async def test_cloud_flow_with_verification(hass: HomeAssistant, ble_callbacks) 
         auth.submit_verification.assert_awaited_with("123456")
         assert result["step_id"] == "select"
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"did": "blt.3.abc"}
+            result["flow_id"], {"devices": [MAC]}
         )
         assert result["type"] is FlowResultType.CREATE_ENTRY
         data = result["data"]
-        assert data["token"] == TOKEN and data["beaconkey"] == KEY
+        device = data["devices"][MAC]
+        assert device["token"] == TOKEN and device["beaconkey"] == KEY
+        assert device["name"] == "Repelente"
         assert data["credentials"] == CREDS
         assert "cloud_password" not in data  # the password is never stored
         await hass.async_block_till_done()
@@ -303,7 +311,7 @@ async def test_reuse_camera_session(hass: HomeAssistant, ble_callbacks) -> None:
         patch(
             "custom_components.xiaomi_mosquito.config_flow.XiaomiCloud", return_value=cloud
         ) as cloud_cls,
-        patch("custom_components.xiaomi_mosquito.coordinator.XiaomiCloud", return_value=cloud),
+        patch("custom_components.xiaomi_mosquito.XiaomiCloud", return_value=cloud),
     ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -317,7 +325,7 @@ async def test_reuse_camera_session(hass: HomeAssistant, ble_callbacks) -> None:
         assert cloud_cls.call_args.args[1].pass_token == "PASS"
         assert cloud_cls.call_args.args[2] == "de"
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"did": "blt.3.abc"}
+            result["flow_id"], {"devices": [MAC]}
         )
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert result["data"]["credentials"] == CREDS
@@ -356,7 +364,7 @@ async def test_reauth(hass: HomeAssistant, ble_callbacks) -> None:
     cloud = _mock_cloud()
     with (
         patch("custom_components.xiaomi_mosquito.config_flow.XiaomiAuth", return_value=auth),
-        patch("custom_components.xiaomi_mosquito.coordinator.XiaomiCloud", return_value=cloud),
+        patch("custom_components.xiaomi_mosquito.XiaomiCloud", return_value=cloud),
     ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id}, data=entry.data
@@ -369,6 +377,11 @@ async def test_reauth(hass: HomeAssistant, ble_callbacks) -> None:
         assert result["reason"] == "reauth_successful"
         await hass.async_block_till_done()
     assert entry.data["credentials"]["service_token"] == "TOKEN"
+    # version 1 entry (one per repellent) was migrated to the account format
+    assert entry.version == 2
+    assert entry.unique_id == "account_42_de"
+    assert entry.data["devices"][MAC]["token"] == TOKEN
+    assert "mac" not in entry.data
 
 
 async def test_expired_session_starts_reauth(hass: HomeAssistant, ble_callbacks) -> None:
@@ -393,7 +406,7 @@ async def test_expired_session_starts_reauth(hass: HomeAssistant, ble_callbacks)
     entry.add_to_hass(hass)
     cloud = _mock_cloud()
     cloud.get_props = AsyncMock(side_effect=XiaomiCloudAuthError("expired"))
-    with patch("custom_components.xiaomi_mosquito.coordinator.XiaomiCloud", return_value=cloud):
+    with patch("custom_components.xiaomi_mosquito.XiaomiCloud", return_value=cloud):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     flows = hass.config_entries.flow.async_progress()
@@ -492,4 +505,73 @@ async def test_schedule_services(hass: HomeAssistant, ble_callbacks) -> None:
             DOMAIN, "get_schedules", {"device_id": device.id}, blocking=True, return_response=True
         )
         assert result["schedules"][0]["repeat"] == "once"
-    assert entry.runtime_data.state.schedules_read is not None
+    assert _coord(entry).state.schedules_read is not None
+
+
+async def test_account_adds_every_repellent(hass: HomeAssistant, ble_callbacks) -> None:
+    """One entry per account with all repellents; new ones are added by themselves."""
+    hass.config.components.add("bluetooth_adapters")
+    other_mac = "A4:C1:38:44:55:66"
+    second = {
+        "did": "blt.3.def",
+        "model": "zimi.mosq.v1",
+        "mac": other_mac,
+        "token": TOKEN,
+        "name": "Dormitorio",
+    }
+    auth = _mock_auth(verification=False)
+    cloud = _mock_cloud()
+    first = (await cloud.get_devices())[0]
+    cloud.get_devices = AsyncMock(
+        return_value=[first, second, {"did": "1", "model": "lumi.other", "mac": "x"}]
+    )
+    with (
+        patch("custom_components.xiaomi_mosquito.config_flow.XiaomiAuth", return_value=auth),
+        patch("custom_components.xiaomi_mosquito.config_flow.XiaomiCloud", return_value=cloud),
+        patch("custom_components.xiaomi_mosquito.XiaomiCloud", return_value=cloud),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "cloud"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {"cloud_username": "u@x.com", "cloud_password": "p", "cloud_region": "de"},
+        )
+        assert result["step_id"] == "select"
+        assert result["description_placeholders"]["count"] == "2"
+        # only the first one: the other is remembered as ignored
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"devices": [MAC]}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        entry = result["result"]
+        assert entry.data["ignored"] == [other_mac]
+        await hass.async_block_till_done()
+        assert len(entry.runtime_data.coordinators) == 1
+
+        # the user changes their mind: stop ignoring it -> added on reload
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "ignored": []})
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        await hass.async_block_till_done()
+        assert set(entry.data["devices"]) == {MAC, other_mac}
+        assert set(entry.runtime_data.coordinators) == {MAC, other_mac}
+        assert entry.data["devices"][other_mac]["beaconkey"] == KEY
+        assert len(hass.states.async_all("switch")) == 2
+
+        # same account again -> already configured
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "cloud"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {"cloud_username": "u@x.com", "cloud_password": "p", "cloud_region": "de"},
+        )
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "already_configured"

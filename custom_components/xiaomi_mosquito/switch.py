@@ -18,7 +18,10 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the switch."""
-    async_add_entities([WX08ZMPowerSwitch(entry.runtime_data, "power")])
+    async_add_entities(
+        WX08ZMPowerSwitch(coordinator, "power")
+        for coordinator in entry.runtime_data.coordinators.values()
+    )
 
 
 class WX08ZMPowerSwitch(WX08ZMEntity, SwitchEntity):

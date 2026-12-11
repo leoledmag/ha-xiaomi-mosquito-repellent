@@ -12,20 +12,17 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import aiohttp
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import (
-    async_create_clientsession,
     async_get_clientsession,
 )
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .auth import XiaomiCredentials, mask
 from .ble import (
     BleError,
     LegacySession,
@@ -42,10 +39,9 @@ from .ble import (
 from .cloud import XiaomiCloud
 from .const import (
     CONF_BEACONKEY,
-    CONF_CLOUD_REGION,
-    CONF_CREDENTIALS,
+    CONF_DEVICES,
     CONF_DID,
-    CONF_MAC,
+    CONF_NAME,
     CONF_TOKEN,
     CONTROL_AUTO,
     CONTROL_BLE,
@@ -110,29 +106,26 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
 
     config_entry: ConfigEntry
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
-        """Initialize."""
-        self.mac: str = entry.data[CONF_MAC].upper()
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        mac: str,
+        cloud: XiaomiCloud | None,
+    ) -> None:
+        """Initialize one repellent of the entry."""
+        self.mac: str = mac.upper()
+        self.cloud = cloud
         poll = entry.options.get(OPT_CLOUD_POLL, DEFAULT_CLOUD_POLL)
-        self.cloud: XiaomiCloud | None = None
-        if entry.data.get(CONF_CREDENTIALS):
-            # Own session without cookie jar: login cookies are handled by hand.
-            self.cloud = XiaomiCloud(
-                async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar()),
-                XiaomiCredentials.from_dict(entry.data[CONF_CREDENTIALS]),
-                entry.data.get(CONF_CLOUD_REGION, "cn"),
-                on_credentials_updated=self._async_save_credentials,
-            )
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
             name=f"{DOMAIN} {self.mac}",
-            update_interval=timedelta(minutes=poll) if self.cloud and poll else None,
+            update_interval=timedelta(minutes=poll) if cloud and poll else None,
             always_update=True,
         )
         self.state = WX08ZMState()
-        self.options_snapshot = dict(entry.options)
         self.data = self.state
         self._ble_lock = asyncio.Lock()
         self._unsub_ble: Any = None
@@ -140,19 +133,29 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
 
     # ----------------------------------------------------------- properties
     @property
+    def device(self) -> dict[str, Any]:
+        """This repellent's stored data (did, token, beacon key, name)."""
+        return self.config_entry.data.get(CONF_DEVICES, {}).get(self.mac, {})
+
+    @property
+    def device_name(self) -> str:
+        """Name shown in Home Assistant."""
+        return self.device.get(CONF_NAME) or f"WX08ZM {self.mac[-5:]}"
+
+    @property
     def did(self) -> str | None:
         """Xiaomi device id."""
-        return self.config_entry.data.get(CONF_DID)
+        return self.device.get(CONF_DID)
 
     @property
     def token(self) -> bytes | None:
         """12 byte BLE token."""
-        return _hex(self.config_entry.data.get(CONF_TOKEN))
+        return _hex(self.device.get(CONF_TOKEN))
 
     @property
     def beaconkey(self) -> bytes | None:
         """Beacon key."""
-        return _hex(self.config_entry.data.get(CONF_BEACONKEY))
+        return _hex(self.device.get(CONF_BEACONKEY))
 
     @property
     def options(self) -> dict[str, Any]:
@@ -282,12 +285,6 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         if not self.ble_fresh:
             self.state.source = SOURCE_CLOUD
         self.async_update_listeners()
-
-    async def _async_save_credentials(self, creds: XiaomiCredentials) -> None:
-        """Persist renewed session credentials (called by the cloud client)."""
-        data = {**self.config_entry.data, CONF_CREDENTIALS: creds.as_dict()}
-        self.hass.config_entries.async_update_entry(self.config_entry, data=data)
-        _LOGGER.debug("%s: Xiaomi session saved (userId=%s)", self.mac, mask(creds.user_id))
 
     @callback
     def _handle_cloud_error(self, err: XiaomiCloudError) -> None:

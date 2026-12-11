@@ -9,6 +9,15 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 
 ## [Unreleased]
 
+## [2026.12.4] - 2026-12-11
+
+### Changed
+- One entry per Xiaomi account with **all** its compatible repellents (all
+  selected in the setup) instead of one entry per device. Repellents bound to
+  the account later are added automatically (new option, on by default); a
+  repellent deleted in Home Assistant is not added again.
+- Existing entries are migrated automatically (entities and history are kept).
+
 ## [2026.12.3] - 2026-12-11
 
 ### Added
@@ -62,7 +71,8 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 - English and Spanish interface and documentation.
 - Unofficial logo in the Xiaomi Home colours (`brand/` folder, Home Assistant 2026.3+).
 
-[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.3...HEAD
+[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.4...HEAD
+[2026.12.4]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.3...2026.12.4
 [2026.12.3]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.2...2026.12.3
 [2026.12.2]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.1...2026.12.2
 [2026.12.1]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.0...2026.12.1

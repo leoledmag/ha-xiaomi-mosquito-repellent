@@ -18,13 +18,14 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up buttons."""
-    coordinator = entry.runtime_data
-    entities: list[ButtonEntity] = [WX08ZMDiscoverButton(coordinator, "ble_discover")]
-    if coordinator.token:
-        entities.append(WX08ZMBleReadButton(coordinator, "ble_read"))
-        entities.append(WX08ZMReadSchedulesButton(coordinator, "read_schedules"))
-    if coordinator.cloud:
-        entities.append(WX08ZMCloudRefreshButton(coordinator, "cloud_refresh"))
+    entities: list[ButtonEntity] = []
+    for coordinator in entry.runtime_data.coordinators.values():
+        entities.append(WX08ZMDiscoverButton(coordinator, "ble_discover"))
+        if coordinator.token:
+            entities.append(WX08ZMBleReadButton(coordinator, "ble_read"))
+            entities.append(WX08ZMReadSchedulesButton(coordinator, "read_schedules"))
+        if coordinator.cloud:
+            entities.append(WX08ZMCloudRefreshButton(coordinator, "cloud_refresh"))
     async_add_entities(entities)
 
 

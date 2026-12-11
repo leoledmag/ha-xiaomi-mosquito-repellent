@@ -88,7 +88,11 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up sensors."""
-    async_add_entities(WX08ZMSensor(entry.runtime_data, d) for d in SENSORS)
+    async_add_entities(
+        WX08ZMSensor(coordinator, description)
+        for coordinator in entry.runtime_data.coordinators.values()
+        for description in SENSORS
+    )
 
 
 class WX08ZMSensor(WX08ZMEntity, SensorEntity):

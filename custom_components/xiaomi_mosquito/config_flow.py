@@ -28,6 +28,7 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -45,8 +46,10 @@ from .const import (
     CONF_CLOUD_REGION,
     CONF_CLOUD_USERNAME,
     CONF_CREDENTIALS,
-    CONF_DID,
+    CONF_DEVICES,
+    CONF_IGNORED,
     CONF_MAC,
+    CONF_NAME,
     CONF_TOKEN,
     CONTROL_AUTO,
     CONTROL_MODES,
@@ -54,6 +57,7 @@ from .const import (
     DEFAULT_CLOUD_POLL,
     DEFAULT_TABLET_LOW,
     DOMAIN,
+    OPT_AUTO_ADD,
     OPT_BLE_ENCRYPT,
     OPT_BLE_POWER_CHAR,
     OPT_BLE_POWER_OFF,
@@ -63,7 +67,15 @@ from .const import (
     OPT_CONTROL_MODE,
     OPT_TABLET_LOW,
     SERVICE_FE95,
-    SUPPORTED_MODELS,
+)
+from .devices import (
+    MAC_RE,
+    account_unique_id,
+    async_account_devices,
+    async_complete_keys,
+    configured_macs,
+    norm_hex,
+    norm_mac,
 )
 from .exceptions import (
     XiaomiCaptchaRequired,
@@ -80,25 +92,15 @@ _LOGGER = logging.getLogger(__name__)
 CAMERA_DOMAIN = "xiaomi_cloud_camera"
 CONF_REUSE_ENTRY = "entry_id"
 
-MAC_RE = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 HEX_RE = re.compile(r"^[0-9a-f]*$")
-
-
-def _norm_mac(mac: str) -> str:
-    mac = mac.strip().upper().replace("-", ":")
-    if ":" not in mac and len(mac) == 12:
-        mac = ":".join(mac[i : i + 2] for i in range(0, 12, 2))
-    return mac
-
-
-def _norm_hex(value: str | None) -> str:
-    return (value or "").strip().lower().replace(" ", "").replace(":", "")
+_norm_mac = norm_mac
+_norm_hex = norm_hex
 
 
 class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self) -> None:
         """Initialize."""
@@ -130,6 +132,18 @@ class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
         mac = discovery_info.address.upper()
         await self.async_set_unique_id(mac)
         self._abort_if_unique_id_configured()
+        if mac in configured_macs(self.hass):
+            return self.async_abort(reason="already_configured")
+        accounts = [
+            entry
+            for entry in self.hass.config_entries.async_loaded_entries(DOMAIN)
+            if entry.data.get(CONF_CREDENTIALS)
+        ]
+        if accounts:
+            # a Xiaomi account is set up: it adds its own repellents by itself
+            for entry in accounts:
+                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+            return self.async_abort(reason="account_sync")
         self._discovered_mac = mac
         self.context["title_placeholders"] = {"name": f"WX08ZM {mac[-5:]}"}
         return await self.async_step_user()
@@ -239,15 +253,16 @@ class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
                 },
             )
         _LOGGER.debug("Xiaomi account logged in (userId=%s)", mask(creds.user_id))
+        await self.async_set_unique_id(account_unique_id(creds.user_id, self._region))
+        self._abort_if_unique_id_configured()
         self._cloud = XiaomiCloud(self._get_session(), creds, self._region)
         try:
-            devices = await self._cloud.get_devices()
+            devices = await async_account_devices(self._cloud)
         except XiaomiCloudError as err:
             _LOGGER.warning("Could not list Xiaomi devices: %s", err)
             return self.async_abort(reason="cannot_connect")
-        self._devices = {
-            str(dev["did"]): dev for dev in devices if dev.get("model") in SUPPORTED_MODELS
-        }
+        taken = configured_macs(self.hass)
+        self._devices = {mac: dev for mac, dev in devices.items() if mac not in taken}
         if not self._devices:
             return self.async_abort(reason="no_devices")
         return await self.async_step_select()
@@ -337,48 +352,48 @@ class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_select(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Choose the device."""
+        """Choose the repellents of the account (all of them by default)."""
         assert self._cloud is not None
         errors: dict[str, str] = {}
         if user_input is not None:
-            dev = self._devices[user_input[CONF_DID]]
-            mac = _norm_mac(dev.get("mac") or "")
-            if not MAC_RE.match(mac):
-                return self.async_abort(reason="invalid_mac")
-            await self.async_set_unique_id(mac)
-            self._abort_if_unique_id_configured()
-            beaconkey = None
-            try:
-                beaconkey = await self._cloud.get_beaconkey(str(dev["did"]))
-            except XiaomiCloudError as err:
-                _LOGGER.warning("Could not get the beacon key: %s", err)
-            return self.async_create_entry(
-                title=dev.get("name") or f"WX08ZM {mac[-5:]}",
-                data={
-                    CONF_MAC: mac,
-                    CONF_DID: str(dev["did"]),
-                    CONF_TOKEN: _norm_hex(dev.get("token")),
-                    CONF_BEACONKEY: _norm_hex(beaconkey),
-                    CONF_CLOUD_USERNAME: self._username,
-                    CONF_CLOUD_REGION: self._region,
-                    CONF_CREDENTIALS: self._cloud.credentials.as_dict(),
-                },
-                options=_default_options(),
-            )
+            chosen = {mac: dict(self._devices[mac]) for mac in user_input[CONF_DEVICES]}
+            if not chosen:
+                errors["base"] = "no_device_selected"
+            else:
+                try:
+                    await async_complete_keys(self._cloud, chosen)
+                except XiaomiCloudError as err:
+                    _LOGGER.warning("Could not get the beacon keys: %s", err)
+                    return self.async_abort(reason="cannot_connect")
+                return self.async_create_entry(
+                    title=self._username or "Xiaomi",
+                    data={
+                        CONF_CLOUD_USERNAME: self._username,
+                        CONF_CLOUD_REGION: self._region,
+                        CONF_CREDENTIALS: self._cloud.credentials.as_dict(),
+                        CONF_DEVICES: chosen,
+                        CONF_IGNORED: sorted(set(self._devices) - set(chosen)),
+                    },
+                    options=_default_options(),
+                )
 
-        options = {
-            did: f"{dev.get('name', did)} ({_norm_mac(dev.get('mac') or '?')})"
-            for did, dev in self._devices.items()
-        }
-        default = next(iter(options))
-        if self._discovered_mac:
-            for did, dev in self._devices.items():
-                if _norm_mac(dev.get("mac") or "") == self._discovered_mac:
-                    default = did
+        options = [
+            SelectOptionDict(value=mac, label=f"{dev[CONF_NAME]} ({mac})")
+            for mac, dev in self._devices.items()
+        ]
         return self.async_show_form(
             step_id="select",
-            data_schema=vol.Schema({vol.Required(CONF_DID, default=default): vol.In(options)}),
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_DEVICES, default=list(self._devices)): SelectSelector(
+                        SelectSelectorConfig(
+                            options=options, multiple=True, mode=SelectSelectorMode.LIST
+                        )
+                    )
+                }
+            ),
             errors=errors,
+            description_placeholders={"count": str(len(self._devices))},
         )
 
     async def async_step_manual(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -397,9 +412,16 @@ class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(mac)
                 self._abort_if_unique_id_configured()
+                if mac in configured_macs(self.hass):
+                    return self.async_abort(reason="already_configured")
+                name = f"WX08ZM {mac[-5:]}"
                 return self.async_create_entry(
-                    title=f"WX08ZM {mac[-5:]}",
-                    data={CONF_MAC: mac, CONF_TOKEN: token, CONF_BEACONKEY: key},
+                    title=name,
+                    data={
+                        CONF_DEVICES: {
+                            mac: {CONF_NAME: name, CONF_TOKEN: token, CONF_BEACONKEY: key}
+                        }
+                    },
                     options=_default_options(),
                 )
 
@@ -433,6 +455,7 @@ def _default_options() -> dict[str, Any]:
         OPT_BLE_POWER_ON: "",
         OPT_BLE_POWER_OFF: "",
         OPT_BLE_ENCRYPT: True,
+        OPT_AUTO_ADD: True,
     }
 
 
@@ -480,4 +503,8 @@ class WX08ZMOptionsFlow(OptionsFlow):
                 vol.Required(OPT_BLE_ENCRYPT, default=opts[OPT_BLE_ENCRYPT]): BooleanSelector(),
             }
         )
+        if self.config_entry.data.get(CONF_CREDENTIALS):
+            schema = schema.extend(
+                {vol.Required(OPT_AUTO_ADD, default=opts[OPT_AUTO_ADD]): BooleanSelector()}
+            )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

@@ -71,7 +71,11 @@ The device shows up under *Discovered*. Otherwise:
 *Settings → Devices & services → Add integration → Xiaomi Mosquito Repellent*.
 
 1. **Xiaomi account (recommended)**: username, password and server
-   (Europe = `de`). BLE token, beacon key and `did` are fetched automatically.
+   (Europe = `de`). **All the compatible repellents of the account** are
+   listed (all selected) and added in a single entry, with their BLE token,
+   beacon key and `did`. Repellents bound to the account later are added
+   automatically (option *Add new repellents of the account automatically*);
+   a repellent deleted from Home Assistant is not added again.
    - If Xiaomi asks for **two-step verification**, it sends a code by SMS or
      email and Home Assistant asks for it directly. If it asks for a
      **captcha**, the image is shown in the form.
