@@ -55,3 +55,58 @@ cloud_refresh:
       selector:
         device:
           integration: xiaomi_mosquito
+get_schedules:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: xiaomi_mosquito
+set_schedule:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: xiaomi_mosquito
+    slot:
+      selector:
+        number:
+          min: 0
+          max: 10
+          mode: box
+    enabled:
+      default: true
+      selector:
+        boolean:
+    start:
+      required: true
+      example: "21:00"
+      selector:
+        time:
+    end:
+      required: true
+      example: "07:00"
+      selector:
+        time:
+    days:
+      example: ["mon", "tue", "wed", "thu", "fri"]
+      selector:
+        select:
+          multiple: true
+          translation_key: weekday
+          options: [mon, tue, wed, thu, fri, sat, sun]
+delete_schedule:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: xiaomi_mosquito
+    slot:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 10
+          mode: box

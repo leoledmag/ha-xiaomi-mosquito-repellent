@@ -33,8 +33,11 @@ from .ble import (
     dump_gatt,
     legacy_login,
     read_status,
+    read_timers,
     set_power,
+    sync_clock,
     write_payload,
+    write_timer,
 )
 from .cloud import XiaomiCloud
 from .const import (
@@ -68,6 +71,7 @@ from .const import (
 )
 from .exceptions import XiaomiCloudAuthError, XiaomiCloudError
 from .mibeacon import MiBeaconError, MiBeaconKeyError, parse_mibeacon
+from .timers import APP_SLOTS, BUTTON_SLOT, DeviceTimer, Schedule, from_device, to_device
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -88,6 +92,10 @@ class WX08ZMState:
     beacon_key_ok: bool | None = None
     last_error: str | None = None
     gatt: list[dict[str, Any]] = field(default_factory=list)
+    power_status: int | None = None  # raw byte of FE01/0001
+    schedule_delay: int | None = None  # minutes to the next scheduled change
+    schedules: list[dict[str, Any]] | None = None  # None until read
+    schedules_read: datetime | None = None
 
 
 def _hex(value: str | None) -> bytes | None:
@@ -319,6 +327,10 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
                     session = await legacy_login(client, self.token)
                     if session.firmware:
                         self.state.firmware = session.firmware
+                    try:  # schedules run on the device clock (UTC), like Mi Home
+                        await sync_clock(client, int(dt_util.utcnow().timestamp()))
+                    except Exception as err:  # noqa: BLE001 - best effort
+                        _LOGGER.debug("%s: could not set the clock: %s", self.mac, err)
                 yield client, session
             finally:
                 await client.disconnect()
@@ -414,6 +426,9 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
             self.state.tablet = status.tablet
         if status.battery is not None:
             self.state.battery = status.battery
+        if status.power_status is not None:
+            self.state.power_status = status.power_status
+            self.state.schedule_delay = status.delay
         # read back over Bluetooth: as good as an advertisement
         self.state.last_ble = dt_util.utcnow()
         self.state.source = SOURCE_BLE
@@ -429,6 +444,63 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
             raise HomeAssistantError(f"Bluetooth read failed: {err}") from err
         self._apply_zimi_status(status)
         return status
+
+    # ------------------------------------------------------------ schedules
+    @staticmethod
+    def _utc_offset() -> int:
+        offset = dt_util.now().utcoffset()
+        return int(offset.total_seconds() // 60) if offset else 0
+
+    @callback
+    def _store_timers(self, timers: list[DeviceTimer]) -> list[dict[str, Any]]:
+        offset = self._utc_offset()
+        schedules = [
+            sched.as_dict() for t in timers if (sched := from_device(t, offset)) is not None
+        ]
+        self.state.schedules = schedules
+        self.state.schedules_read = dt_util.utcnow()
+        self.async_update_listeners()
+        return schedules
+
+    async def async_read_schedules(self) -> list[dict[str, Any]]:
+        """Read the schedules stored in the device."""
+        try:
+            async with self.ble_session() as (client, _session):
+                timers = await read_timers(client)
+        except Exception as err:
+            raise HomeAssistantError(f"Could not read the schedules: {err}") from err
+        return self._store_timers(timers)
+
+    async def async_set_schedule(self, schedule: Schedule) -> list[dict[str, Any]]:
+        """Create or replace one schedule (slot 0-9, 10 = button schedule)."""
+        timer = to_device(schedule, self._utc_offset())
+        return await self._async_write_timer(timer)
+
+    async def async_delete_schedule(self, slot: int) -> list[dict[str, Any]]:
+        """Delete one schedule."""
+        return await self._async_write_timer(DeviceTimer(slot))
+
+    async def async_free_slot(self) -> int:
+        """First empty app slot (reads the device when the list is unknown)."""
+        schedules = self.state.schedules
+        if schedules is None:
+            schedules = await self.async_read_schedules()
+        used = {s["slot"] for s in schedules}
+        for slot in range(APP_SLOTS):
+            if slot not in used:
+                return slot
+        raise HomeAssistantError(f"All {APP_SLOTS} schedules are in use")
+
+    async def _async_write_timer(self, timer: DeviceTimer) -> list[dict[str, Any]]:
+        if not 0 <= timer.slot <= BUTTON_SLOT:
+            raise HomeAssistantError(f"Schedule slot must be 0-{BUTTON_SLOT}")
+        try:
+            async with self.ble_session() as (client, _session):
+                await write_timer(client, timer)
+                timers = await read_timers(client)
+        except Exception as err:
+            raise HomeAssistantError(f"Could not save the schedule: {err}") from err
+        return self._store_timers(timers)
 
     @callback
     def _set_optimistic(self, on: bool) -> None:

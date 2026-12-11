@@ -65,8 +65,14 @@ login above and then reads/writes **plain** bytes:
 | --- | --- | --- |
 | `0x0001` | `[status, delay_lo, delay_hi]`; status 0 = off, 1 = on (3 also shown as on) | read, write, notify |
 | `0x0002` | `[battery %, tablet %, motor]` | read, notify |
-| `0x0003`/`0x0004`/`0x0006` | timers (id, content, valid indexes) | |
+| `0x0003` | select schedule slot (0-10) | write |
+| `0x0004` | slot content `[enable, repeat, start_h, start_m, end_h, end_m]`, UTC; `enable` 1 = active, 0 = paused, `0xFF` = delete; `repeat` day mask (Sun 1, Mon 2 … Sat 64) or `0xFF` once | read, write |
+| `0x0006` | 11 bytes, `enable` of each slot or `0xFF` if empty | read, notify |
 | `0x0005` | Unix time, 4 bytes LE | write |
+
+Slots 0-9 are app schedules, slot 10 is the "button schedule" (10 h daily).
+The plugin writes the clock (`0x0005`) when it connects. The delay in `0x0001`
+is the number of minutes until the next scheduled change.
 
 On/off (`onOpen2Close`): write `[1 or 0] + delay (LE16)` to `0x0001`, keeping the
 delay read from the device. OTA uses service `00010203-0405-0607-0809-0a0b0c0d1912`.

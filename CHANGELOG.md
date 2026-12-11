@@ -9,6 +9,16 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-11
+
+### Added
+- Schedules stored in the repellent (from the Mi Home plugin): up to 10
+  on/off schedules plus the button schedule, which run on the device even
+  without Home Assistant. Actions `set_schedule`, `get_schedules` and
+  `delete_schedule`, a *Read schedules* button and a *Schedules* sensor.
+- The device clock is set on every Bluetooth connection, like Mi Home.
+- Switch attributes `device_power_status` and `minutes_to_next_change`.
+
 ## [2026.12.2] - 2026-12-11
 
 ### Added
@@ -52,7 +62,8 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 - English and Spanish interface and documentation.
 - Unofficial logo in the Xiaomi Home colours (`brand/` folder, Home Assistant 2026.3+).
 
-[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.2...HEAD
+[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.3...HEAD
+[2026.12.3]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.2...2026.12.3
 [2026.12.2]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.1...2026.12.2
 [2026.12.1]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.0...2026.12.1
 [2026.12.0]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/releases/tag/2026.12.0

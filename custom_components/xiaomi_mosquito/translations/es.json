@@ -129,6 +129,17 @@
         "ble": "Solo Bluetooth",
         "cloud": "Solo nube/hub Xiaomi"
       }
+    },
+    "weekday": {
+      "options": {
+        "mon": "Lunes",
+        "tue": "Martes",
+        "wed": "Miércoles",
+        "thu": "Jueves",
+        "fri": "Viernes",
+        "sat": "Sábado",
+        "sun": "Domingo"
+      }
     }
   },
   "entity": {
@@ -152,6 +163,9 @@
       },
       "last_seen": {
         "name": "Última actualización"
+      },
+      "schedules": {
+        "name": "Programaciones"
       }
     },
     "binary_sensor": {
@@ -171,6 +185,9 @@
       },
       "ble_read": {
         "name": "Leer por Bluetooth"
+      },
+      "read_schedules": {
+        "name": "Leer programaciones"
       }
     }
   },
@@ -242,6 +259,60 @@
         "device_id": {
           "name": "Dispositivo",
           "description": "Dispositivo WX08ZM"
+        }
+      }
+    },
+    "get_schedules": {
+      "name": "Leer programaciones",
+      "description": "Lee las programaciones de encendido/apagado guardadas en el repelente (por Bluetooth).",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        }
+      }
+    },
+    "set_schedule": {
+      "name": "Programar",
+      "description": "Crea o sustituye una programación guardada en el repelente: se enciende a la hora de inicio y se apaga a la de fin, aunque Home Assistant no esté.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        },
+        "slot": {
+          "name": "Posición",
+          "description": "0-9 para programaciones, 10 = programación del botón. Vacío: primera libre."
+        },
+        "enabled": {
+          "name": "Activa",
+          "description": "Activa (sí) o en pausa (no)."
+        },
+        "start": {
+          "name": "Encender a las",
+          "description": "Hora local."
+        },
+        "end": {
+          "name": "Apagar a las",
+          "description": "Hora local."
+        },
+        "days": {
+          "name": "Días",
+          "description": "Días de la semana. Vacío: solo una vez."
+        }
+      }
+    },
+    "delete_schedule": {
+      "name": "Borrar programación",
+      "description": "Borra una programación guardada en el repelente.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        },
+        "slot": {
+          "name": "Posición",
+          "description": "Posición a borrar (0-10)."
         }
       }
     }

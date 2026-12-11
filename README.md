@@ -34,6 +34,7 @@ protocol, the encryption and the cloud endpoints come from analysing the APK
 | Bluetooth login with the token (like Mi Home) | Mi BLE *legacy auth* (RC4) | ✅ |
 | Turn on/off over Bluetooth | Zimi service `0xFE01`, characteristic `0x0001` (from the Mi Home plugin) | ✅ |
 | Read state over Bluetooth on demand | Characteristics `0x0001` and `0x0002` | ✅ |
+| Schedules stored in the device (work without Home Assistant) | Characteristics `0x0003`–`0x0006` | ✅ |
 | Turn on/off via cloud/hub | `miotspec/prop/set` | ❌ Xiaomi rejects it (see below) |
 
 ### Real limitations (important)
@@ -126,10 +127,39 @@ python3 tools/analyze_plugin.py wx08zm_plugin
 python3 tools/ble_probe.py AA:BB:CC:DD:EE:FF --token <token> --dump
 ```
 
+## Schedules
+
+The repellent stores up to **10 schedules** (turn on at a time, off at another,
+once or on chosen weekdays) plus the **button schedule** (slot 10, the 10 hour
+daily cycle of the Mi Home app). They run on the device itself, so they work
+even when Home Assistant or Bluetooth are down. The device clock is set on
+every Bluetooth connection, like Mi Home does.
+
+* `xiaomi_mosquito.set_schedule`: `start`, `end` (local time), `days`
+  (`mon`…`sun`, empty = once), `enabled`, optional `slot` (first free one if
+  omitted). Returns the stored list.
+* `xiaomi_mosquito.get_schedules` / *Read schedules* button: reads them.
+* `xiaomi_mosquito.delete_schedule`: deletes a slot.
+* The *Schedules* sensor shows the number of active schedules and the list in
+  its attributes (`minutes_to_next_change` too).
+
+```yaml
+action: xiaomi_mosquito.set_schedule
+data:
+  device_id: <your device>
+  start: "21:00"
+  end: "07:00"
+  days: [mon, tue, wed, thu, fri, sat, sun]
+```
+
+Times are saved in UTC like the Mi Home plugin does; after a daylight saving
+change, save the schedule again (or let a Home Assistant automation do it).
+
 ## Actions (services)
 
 | Action | Description |
 | --- | --- |
+| `xiaomi_mosquito.get_schedules` / `set_schedule` / `delete_schedule` | Schedules stored in the device (return the list) |
 | `xiaomi_mosquito.ble_read` | Read power, tablet and battery over Bluetooth (returns a response) |
 | `xiaomi_mosquito.ble_discover` | BLE login + GATT dump (returns a response) |
 | `xiaomi_mosquito.ble_write` | Raw write to a characteristic (hex, optionally encrypted; `service` for repeated UUIDs) |

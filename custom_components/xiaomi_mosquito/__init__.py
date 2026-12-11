@@ -20,9 +20,13 @@ from .const import (
     SERVICE_BLE_READ,
     SERVICE_BLE_WRITE,
     SERVICE_CLOUD_REFRESH,
+    SERVICE_DELETE_SCHEDULE,
     SERVICE_FETCH_PLUGIN,
+    SERVICE_GET_SCHEDULES,
+    SERVICE_SET_SCHEDULE,
 )
 from .coordinator import WX08ZMCoordinator
+from .timers import BUTTON_SLOT, DAY_NAMES, Schedule
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,6 +51,19 @@ SCHEMA_WRITE = SCHEMA_DEVICE.extend(
         vol.Optional("login", default=True): cv.boolean,
         vol.Optional("service"): cv.string,
     }
+)
+
+SCHEMA_SET_SCHEDULE = SCHEMA_DEVICE.extend(
+    {
+        vol.Optional("slot"): vol.All(vol.Coerce(int), vol.Range(min=0, max=BUTTON_SLOT)),
+        vol.Optional("enabled", default=True): cv.boolean,
+        vol.Required("start"): cv.time,
+        vol.Required("end"): cv.time,
+        vol.Optional("days", default=list): vol.All(cv.ensure_list, [vol.In(DAY_NAMES)]),
+    }
+)
+SCHEMA_DELETE_SCHEDULE = SCHEMA_DEVICE.extend(
+    {vol.Required("slot"): vol.All(vol.Coerce(int), vol.Range(min=0, max=BUTTON_SLOT))}
 )
 
 
@@ -85,6 +102,28 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             call.data.get("service"),
         )
 
+    async def get_schedules(call: ServiceCall) -> ServiceResponse:
+        coordinator = _coordinator_from_call(hass, call)
+        return {"schedules": await coordinator.async_read_schedules()}
+
+    async def set_schedule(call: ServiceCall) -> ServiceResponse:
+        coordinator = _coordinator_from_call(hass, call)
+        slot = call.data.get("slot")
+        if slot is None:
+            slot = await coordinator.async_free_slot()
+        schedule = Schedule(
+            slot=slot,
+            enabled=call.data["enabled"],
+            start=call.data["start"],
+            end=call.data["end"],
+            days=list(dict.fromkeys(call.data["days"])),
+        )
+        return {"schedules": await coordinator.async_set_schedule(schedule)}
+
+    async def delete_schedule(call: ServiceCall) -> ServiceResponse:
+        coordinator = _coordinator_from_call(hass, call)
+        return {"schedules": await coordinator.async_delete_schedule(call.data["slot"])}
+
     async def ble_read(call: ServiceCall) -> ServiceResponse:
         coordinator = _coordinator_from_call(hass, call)
         status = await coordinator.async_ble_read()
@@ -122,6 +161,14 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(DOMAIN, SERVICE_CLOUD_REFRESH, cloud_refresh, SCHEMA_DEVICE)
+    for name, handler, schema in (
+        (SERVICE_GET_SCHEDULES, get_schedules, SCHEMA_DEVICE),
+        (SERVICE_SET_SCHEDULE, set_schedule, SCHEMA_SET_SCHEDULE),
+        (SERVICE_DELETE_SCHEDULE, delete_schedule, SCHEMA_DELETE_SCHEDULE),
+    ):
+        hass.services.async_register(
+            DOMAIN, name, handler, schema, supports_response=SupportsResponse.OPTIONAL
+        )
     return True
 
 

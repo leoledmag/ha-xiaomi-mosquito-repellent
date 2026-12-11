@@ -32,8 +32,12 @@ from .const import (
     CHAR_AUTH,
     CHAR_AUTH_INIT,
     CHAR_FIRMWARE,
+    CHAR_ZIMI_CLOCK,
     CHAR_ZIMI_LEFT,
     CHAR_ZIMI_POWER,
+    CHAR_ZIMI_TIMER,
+    CHAR_ZIMI_TIMER_ID,
+    CHAR_ZIMI_TIMER_INDEX,
     LEGACY_LOGIN_CONFIRM,
     LEGACY_LOGIN_EXPECTED,
     LEGACY_LOGIN_START,
@@ -42,6 +46,7 @@ from .const import (
     SERVICE_ZIMI,
 )
 from .crypto import int_le, rc4
+from .timers import EMPTY, TIMER_SLOTS, DeviceTimer
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -277,3 +282,42 @@ async def set_power(client: GattClient, on: bool) -> ZimiStatus:
     except Exception as err:  # noqa: BLE001 - the write was accepted
         _LOGGER.debug("Could not read the status after writing: %s", err)
         return ZimiStatus(power=on, power_status=payload[0], delay=delay)
+
+
+async def _write(client: GattClient, char: Any, data: bytes) -> None:
+    props = getattr(char, "properties", None)
+    await client.write_gatt_char(char, data, props is None or "write" in props)
+
+
+async def sync_clock(client: GattClient, unix_time: int) -> None:
+    """Set the device clock (the plugin does it on every connection)."""
+    await _write(
+        client,
+        find_char(client, SERVICE_ZIMI, CHAR_ZIMI_CLOCK),
+        (unix_time & 0xFFFFFFFF).to_bytes(4, "little"),
+    )
+
+
+async def read_timers(client: GattClient) -> list[DeviceTimer]:
+    """Read the 11 schedule slots (empty slots included)."""
+    index = bytes(
+        await client.read_gatt_char(find_char(client, SERVICE_ZIMI, CHAR_ZIMI_TIMER_INDEX))
+    )
+    select = find_char(client, SERVICE_ZIMI, CHAR_ZIMI_TIMER_ID)
+    content = find_char(client, SERVICE_ZIMI, CHAR_ZIMI_TIMER)
+    timers: list[DeviceTimer] = []
+    for slot in range(TIMER_SLOTS):
+        if slot >= len(index) or index[slot] == EMPTY:
+            timers.append(DeviceTimer(slot))
+            continue
+        await _write(client, select, bytes([slot]))
+        timers.append(DeviceTimer.from_bytes(slot, bytes(await client.read_gatt_char(content))))
+    return timers
+
+
+async def write_timer(client: GattClient, timer: DeviceTimer) -> None:
+    """Store (or delete, with ``enable = 0xFF``) one schedule slot."""
+    if not 0 <= timer.slot < TIMER_SLOTS:
+        raise BleError(f"Invalid schedule slot {timer.slot}")
+    await _write(client, find_char(client, SERVICE_ZIMI, CHAR_ZIMI_TIMER_ID), bytes([timer.slot]))
+    await _write(client, find_char(client, SERVICE_ZIMI, CHAR_ZIMI_TIMER), timer.to_bytes())

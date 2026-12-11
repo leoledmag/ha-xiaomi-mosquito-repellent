@@ -18,7 +18,7 @@ def load() -> types.ModuleType:
     package = types.ModuleType(name)
     package.__path__ = [str(SRC)]  # type: ignore[attr-defined]
     sys.modules[name] = package
-    for mod in ("const", "crypto", "exceptions", "auth", "mibeacon", "ble", "cloud"):
+    for mod in ("const", "crypto", "exceptions", "auth", "mibeacon", "timers", "ble", "cloud"):
         spec = importlib.util.spec_from_file_location(f"{name}.{mod}", SRC / f"{mod}.py")
         module = importlib.util.module_from_spec(spec)
         sys.modules[f"{name}.{mod}"] = module

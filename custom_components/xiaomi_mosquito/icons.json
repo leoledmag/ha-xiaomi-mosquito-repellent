@@ -11,6 +11,9 @@
       },
       "source": {
         "default": "mdi:source-branch"
+      },
+      "schedules": {
+        "default": "mdi:calendar-clock"
       }
     },
     "button": {
@@ -22,6 +25,9 @@
       },
       "ble_read": {
         "default": "mdi:bluetooth-connect"
+      },
+      "read_schedules": {
+        "default": "mdi:calendar-sync"
       }
     }
   },
@@ -40,6 +46,15 @@
     },
     "ble_read": {
       "service": "mdi:bluetooth-connect"
+    },
+    "get_schedules": {
+      "service": "mdi:calendar-search"
+    },
+    "set_schedule": {
+      "service": "mdi:calendar-edit"
+    },
+    "delete_schedule": {
+      "service": "mdi:calendar-remove"
     }
   }
 }

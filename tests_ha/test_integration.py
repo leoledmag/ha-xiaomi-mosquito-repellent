@@ -9,6 +9,7 @@ from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 
 from custom_components.xiaomi_mosquito.const import DOMAIN, OPT_CONTROL_MODE, SERVICE_FE95
 from custom_components.xiaomi_mosquito.crypto import normalize_beaconkey
@@ -413,3 +414,82 @@ async def test_bluetooth_discovery_filters(hass: HomeAssistant, ble_callbacks) -
         DOMAIN, context={"source": config_entries.SOURCE_BLUETOOTH}, data=ours
     )
     assert result["type"] is FlowResultType.MENU
+
+
+async def test_schedule_services(hass: HomeAssistant, ble_callbacks) -> None:
+    from custom_components.xiaomi_mosquito.timers import DeviceTimer
+
+    entry = await _manual_entry(hass)
+    device = next(iter(dr.async_get(hass).devices.values()))
+    stored: dict[int, DeviceTimer] = {}
+
+    async def fake_write(client, timer):
+        if timer.empty:
+            stored.pop(timer.slot, None)
+        else:
+            stored[timer.slot] = timer
+
+    async def fake_read(client):
+        return [stored.get(i, DeviceTimer(i)) for i in range(11)]
+
+    fake_client = MagicMock()
+    fake_client.disconnect = AsyncMock()
+    with (
+        patch.object(bluetooth, "async_ble_device_from_address", return_value=MagicMock()),
+        patch(
+            "custom_components.xiaomi_mosquito.coordinator.establish_connection",
+            AsyncMock(return_value=fake_client),
+        ),
+        patch(
+            "custom_components.xiaomi_mosquito.coordinator.legacy_login",
+            AsyncMock(return_value=MagicMock(firmware="1.0.0")),
+        ),
+        patch("custom_components.xiaomi_mosquito.coordinator.sync_clock", AsyncMock()) as clock,
+        patch("custom_components.xiaomi_mosquito.coordinator.write_timer", fake_write),
+        patch("custom_components.xiaomi_mosquito.coordinator.read_timers", fake_read),
+    ):
+        result = await hass.services.async_call(
+            DOMAIN,
+            "set_schedule",
+            {"device_id": device.id, "start": "21:00", "end": "07:30", "days": ["mon", "fri"]},
+            blocking=True,
+            return_response=True,
+        )
+        assert clock.await_count >= 1  # clock set on every connection
+        assert result["schedules"] == [
+            {
+                "slot": 0,
+                "button_schedule": False,
+                "enabled": True,
+                "start": "21:00",
+                "end": "07:30",
+                "days": ["mon", "fri"],
+                "repeat": "weekly",
+            }
+        ]
+        sensor = next(
+            s for s in hass.states.async_all("sensor") if s.attributes.get("schedules") is not None
+        )
+        assert sensor.state == "1"
+        # second schedule goes to the next free slot
+        result = await hass.services.async_call(
+            DOMAIN,
+            "set_schedule",
+            {"device_id": device.id, "start": "08:00", "end": "09:00", "enabled": False},
+            blocking=True,
+            return_response=True,
+        )
+        assert [s["slot"] for s in result["schedules"]] == [0, 1]
+        result = await hass.services.async_call(
+            DOMAIN,
+            "delete_schedule",
+            {"device_id": device.id, "slot": 0},
+            blocking=True,
+            return_response=True,
+        )
+        assert [s["slot"] for s in result["schedules"]] == [1]
+        result = await hass.services.async_call(
+            DOMAIN, "get_schedules", {"device_id": device.id}, blocking=True, return_response=True
+        )
+        assert result["schedules"][0]["repeat"] == "once"
+    assert entry.runtime_data.state.schedules_read is not None

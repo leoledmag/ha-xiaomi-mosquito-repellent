@@ -129,6 +129,17 @@
         "ble": "Bluetooth only",
         "cloud": "Xiaomi cloud/hub only"
       }
+    },
+    "weekday": {
+      "options": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
+      }
     }
   },
   "entity": {
@@ -152,6 +163,9 @@
       },
       "last_seen": {
         "name": "Last update"
+      },
+      "schedules": {
+        "name": "Schedules"
       }
     },
     "binary_sensor": {
@@ -171,6 +185,9 @@
       },
       "ble_read": {
         "name": "Read by Bluetooth"
+      },
+      "read_schedules": {
+        "name": "Read schedules"
       }
     }
   },
@@ -242,6 +259,60 @@
         "device_id": {
           "name": "Device",
           "description": "WX08ZM device"
+        }
+      }
+    },
+    "get_schedules": {
+      "name": "Get schedules",
+      "description": "Reads the on/off schedules stored in the repellent (by Bluetooth).",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        }
+      }
+    },
+    "set_schedule": {
+      "name": "Set schedule",
+      "description": "Creates or replaces a schedule stored in the repellent: it turns on at the start time and off at the end time, even without Home Assistant.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        },
+        "slot": {
+          "name": "Slot",
+          "description": "0-9 for schedules, 10 = button schedule. Empty: first free slot."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Active (on) or paused (off)."
+        },
+        "start": {
+          "name": "Turn on at",
+          "description": "Local time."
+        },
+        "end": {
+          "name": "Turn off at",
+          "description": "Local time."
+        },
+        "days": {
+          "name": "Days",
+          "description": "Days of the week. Empty: only once."
+        }
+      }
+    },
+    "delete_schedule": {
+      "name": "Delete schedule",
+      "description": "Deletes a schedule stored in the repellent.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        },
+        "slot": {
+          "name": "Slot",
+          "description": "Slot to delete (0-10)."
         }
       }
     }

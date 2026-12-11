@@ -34,6 +34,7 @@ login Bluetooth, el cifrado y los endpoints de la nube salen del análisis del A
 | Login Bluetooth con el token (como Mi Home) | Mi BLE *legacy auth* (RC4) | ✅ |
 | Encender/apagar por Bluetooth | Servicio Zimi `0xFE01`, característica `0x0001` (del plugin de Mi Home) | ✅ |
 | Leer el estado por Bluetooth a demanda | Características `0x0001` y `0x0002` | ✅ |
+| Programaciones guardadas en el aparato (funcionan sin Home Assistant) | Características `0x0003`–`0x0006` | ✅ |
 | Encender/apagar por nube/hub | `miotspec/prop/set` | ❌ Xiaomi lo rechaza (ver abajo) |
 
 ### Limitaciones reales (importante)
@@ -127,10 +128,41 @@ python3 tools/analyze_plugin.py wx08zm_plugin
 python3 tools/ble_probe.py AA:BB:CC:DD:EE:FF --token <token> --dump
 ```
 
+## Programaciones
+
+El repelente guarda hasta **10 programaciones** (se enciende a una hora y se
+apaga a otra, una vez o los días de la semana que elijas) más la
+**programación del botón** (posición 10, el ciclo diario de 10 horas de la app de
+Mi Home). Se ejecutan en el propio aparato, así que funcionan aunque Home
+Assistant o el Bluetooth estén caídos. La hora del aparato se ajusta en cada
+conexión Bluetooth, como hace Mi Home.
+
+* `xiaomi_mosquito.set_schedule`: `start`, `end` (hora local), `days`
+  (`mon`…`sun`, vacío = una vez), `enabled` y `slot` opcional (si no se pone, la
+  primera libre). Devuelve la lista guardada.
+* `xiaomi_mosquito.get_schedules` / botón *Leer programaciones*: las lee.
+* `xiaomi_mosquito.delete_schedule`: borra una posición.
+* El sensor *Programaciones* muestra cuántas hay activas y la lista en sus
+  atributos (también `minutes_to_next_change`).
+
+```yaml
+action: xiaomi_mosquito.set_schedule
+data:
+  device_id: <tu dispositivo>
+  start: "21:00"
+  end: "07:00"
+  days: [mon, tue, wed, thu, fri, sat, sun]
+```
+
+Las horas se guardan en UTC, como hace el plugin de Mi Home; después de un
+cambio de horario (verano/invierno) vuelve a guardar la programación (o deja que
+lo haga una automatización de Home Assistant).
+
 ## Acciones (services)
 
 | Acción | Descripción |
 | --- | --- |
+| `xiaomi_mosquito.get_schedules` / `set_schedule` / `delete_schedule` | Programaciones guardadas en el aparato (devuelven la lista) |
 | `xiaomi_mosquito.ble_read` | Lee encendido, pastilla y batería por Bluetooth (devuelve respuesta) |
 | `xiaomi_mosquito.ble_discover` | Login BLE + volcado GATT (devuelve respuesta) |
 | `xiaomi_mosquito.ble_write` | Escritura directa en una característica (hex, opcionalmente cifrada; `service` si el UUID se repite) |

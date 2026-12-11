@@ -32,6 +32,10 @@ CHAR_AUTH_INIT: Final = ble_uuid16(0x0010)  # auth control point (write)
 SERVICE_ZIMI: Final = ble_uuid16(0xFE01)
 CHAR_ZIMI_POWER: Final = ble_uuid16(0x0001)  # [status, delay LE16] read/write/notify
 CHAR_ZIMI_LEFT: Final = ble_uuid16(0x0002)  # [battery %, tablet %, motor] read/notify
+CHAR_ZIMI_TIMER_ID: Final = ble_uuid16(0x0003)  # select a schedule slot (write)
+CHAR_ZIMI_TIMER: Final = ble_uuid16(0x0004)  # content of the selected slot
+CHAR_ZIMI_CLOCK: Final = ble_uuid16(0x0005)  # Unix time, 4 bytes LE (write)
+CHAR_ZIMI_TIMER_INDEX: Final = ble_uuid16(0x0006)  # 11 bytes, 0xFF = empty slot
 # power status byte: 0 = off, 1 = on; the plugin also treats 3 as on
 POWER_ON_VALUES: Final = (1, 3)
 
@@ -93,3 +97,6 @@ SERVICE_BLE_WRITE: Final = "ble_write"
 SERVICE_FETCH_PLUGIN: Final = "fetch_plugin"
 SERVICE_CLOUD_REFRESH: Final = "cloud_refresh"
 SERVICE_BLE_READ: Final = "ble_read"
+SERVICE_GET_SCHEDULES: Final = "get_schedules"
+SERVICE_SET_SCHEDULE: Final = "set_schedule"
+SERVICE_DELETE_SCHEDULE: Final = "delete_schedule"

@@ -65,8 +65,14 @@ conecta con el login legacy de arriba y después lee/escribe bytes **sin cifrar*
 | --- | --- | --- |
 | `0x0001` | `[estado, retardo_lo, retardo_hi]`; estado 0 = apagado, 1 = encendido (3 también se muestra como encendido) | lectura, escritura, notificación |
 | `0x0002` | `[batería %, pastilla %, motor]` | lectura, notificación |
-| `0x0003`/`0x0004`/`0x0006` | temporizadores (id, contenido, índices válidos) | |
+| `0x0003` | elegir posición de programación (0-10) | escritura |
+| `0x0004` | contenido `[activa, repetición, h_ini, m_ini, h_fin, m_fin]`, UTC; activa 1 = sí, 0 = pausa, `0xFF` = borrar; repetición máscara de días (dom 1, lun 2 … sáb 64) o `0xFF` una vez | lectura, escritura |
+| `0x0006` | 11 bytes, `activa` de cada posición o `0xFF` si está libre | lectura, notificación |
 | `0x0005` | hora Unix, 4 bytes LE | escritura |
+
+Las posiciones 0-9 son programaciones de la app y la 10 es la "programación del
+botón" (10 h diarias). El plugin escribe la hora (`0x0005`) al conectarse. El
+retardo de `0x0001` son los minutos hasta el siguiente cambio programado.
 
 Encender/apagar (`onOpen2Close`): escribir `[1 o 0] + retardo (LE16)` en `0x0001`,
 manteniendo el retardo leído del aparato. La OTA usa el servicio
