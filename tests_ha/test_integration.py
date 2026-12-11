@@ -145,12 +145,34 @@ async def test_options_and_ble_command(hass: HomeAssistant, ble_callbacks) -> No
     assert hass.states.get(switch).state == "on"
 
 
-async def test_cloud_flow(hass: HomeAssistant, ble_callbacks) -> None:
-    hass.config.components.add("bluetooth_adapters")
+CREDS = {
+    "user_id": "42",
+    "pass_token": "PASS",
+    "ssecurity": "U1NFQ1VSSVRZMTIzNDU2Nw==",
+    "service_token": "TOKEN",
+    "c_user_id": "",
+}
+
+
+def _mock_auth(verification: bool):
+    from custom_components.xiaomi_mosquito.auth import XiaomiCredentials
+    from custom_components.xiaomi_mosquito.exceptions import XiaomiVerificationRequired
+
+    auth = MagicMock()
+    creds = XiaomiCredentials.from_dict(CREDS)
+    if verification:
+        auth.login = AsyncMock(side_effect=XiaomiVerificationRequired("email", "l***@gmail.com"))
+        auth.submit_verification = AsyncMock(return_value=creds)
+    else:
+        auth.login = AsyncMock(return_value=creds)
+    return auth
+
+
+def _mock_cloud():
+    from custom_components.xiaomi_mosquito.auth import XiaomiCredentials
+
     cloud = MagicMock()
-    cloud.login = AsyncMock()
-    cloud.device_id = "abcdefghijklmnop"
-    cloud.auth_data = {"user_id": "1", "ssecurity": "x", "service_token": "y"}
+    cloud.credentials = XiaomiCredentials.from_dict(CREDS)
     cloud.get_devices = AsyncMock(
         return_value=[
             {"did": "blt.3.abc", "model": "zimi.mosq.v1", "mac": MAC, "token": TOKEN, "name": "Repelente"},
@@ -158,32 +180,102 @@ async def test_cloud_flow(hass: HomeAssistant, ble_callbacks) -> None:
         ]
     )
     cloud.get_beaconkey = AsyncMock(return_value=KEY)
-    with patch("custom_components.xiaomi_mosquito.config_flow.XiaomiCloud", return_value=cloud):
+    cloud.get_props = AsyncMock(return_value={(4, 1): True, (2, 1): 80, (3, 1): 90})
+    cloud.is_device_online = AsyncMock(return_value=True)
+    cloud.set_prop = AsyncMock(return_value=[{"code": 0}])
+    return cloud
+
+
+async def test_cloud_flow_with_verification(hass: HomeAssistant, ble_callbacks) -> None:
+    hass.config.components.add("bluetooth_adapters")
+    auth = _mock_auth(verification=True)
+    cloud = _mock_cloud()
+    with (
+        patch("custom_components.xiaomi_mosquito.config_flow.XiaomiAuth", return_value=auth),
+        patch("custom_components.xiaomi_mosquito.config_flow.XiaomiCloud", return_value=cloud),
+        patch("custom_components.xiaomi_mosquito.coordinator.XiaomiCloud", return_value=cloud),
+    ):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "cloud"})
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"cloud_username": "u", "cloud_password": "p", "cloud_region": "de"}
+            result["flow_id"], {"cloud_username": "u@x.com", "cloud_password": "p", "cloud_region": "de"}
         )
+        assert result["step_id"] == "verify"
+        assert result["description_placeholders"]["target"] == "l***@gmail.com"
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": "123456"})
+        auth.submit_verification.assert_awaited_with("123456")
         assert result["step_id"] == "select"
-        with patch(
-            "custom_components.xiaomi_mosquito.coordinator.XiaomiCloud"
-        ) as coord_cloud:
-            coord_cloud.return_value.get_props = AsyncMock(return_value={(4, 1): True, (2, 1): 80, (3, 1): 90})
-            coord_cloud.return_value.is_device_online = AsyncMock(return_value=True)
-            coord_cloud.return_value.auth_data = cloud.auth_data
-            coord_cloud.return_value.set_prop = AsyncMock(return_value=[{"code": 0}])
-            result = await hass.config_entries.flow.async_configure(result["flow_id"], {"did": "blt.3.abc"})
-            assert result["type"] is FlowResultType.CREATE_ENTRY
-            assert result["data"]["token"] == TOKEN
-            assert result["data"]["beaconkey"] == KEY
-            await hass.async_block_till_done()
-            switch = hass.states.async_all("switch")[0]
-            assert switch.state == "on"
-            assert switch.attributes["source"] == "cloud"
-            # auto mode: BLE not configured -> falls back to cloud set
-            await hass.services.async_call("switch", "turn_off", {"entity_id": switch.entity_id}, blocking=True)
-            coord_cloud.return_value.set_prop.assert_awaited_with("blt.3.abc", 4, 1, False)
-            assert hass.states.get(switch.entity_id).state == "off"
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"did": "blt.3.abc"})
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        data = result["data"]
+        assert data["token"] == TOKEN and data["beaconkey"] == KEY
+        assert data["credentials"] == CREDS
+        assert "cloud_password" not in data  # the password is never stored
+        await hass.async_block_till_done()
+
+        switch = hass.states.async_all("switch")[0]
+        assert switch.state == "on"
+        assert switch.attributes["source"] == "cloud"
+        # auto mode: BLE command not configured -> falls back to the cloud
+        await hass.services.async_call("switch", "turn_off", {"entity_id": switch.entity_id}, blocking=True)
+        cloud.set_prop.assert_awaited_with("blt.3.abc", 4, 1, False)
+        assert hass.states.get(switch.entity_id).state == "off"
+
+
+async def test_reauth(hass: HomeAssistant, ble_callbacks) -> None:
+    from homeassistant.config_entries import SOURCE_REAUTH
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    hass.config.components.add("bluetooth_adapters")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=MAC,
+        data={
+            "mac": MAC, "did": "blt.3.abc", "token": TOKEN, "beaconkey": KEY,
+            "cloud_username": "u@x.com", "cloud_region": "de",
+            "credentials": {**CREDS, "service_token": "OLD"},
+        },
+    )
+    entry.add_to_hass(hass)
+    auth = _mock_auth(verification=False)
+    cloud = _mock_cloud()
+    with (
+        patch("custom_components.xiaomi_mosquito.config_flow.XiaomiAuth", return_value=auth),
+        patch("custom_components.xiaomi_mosquito.coordinator.XiaomiCloud", return_value=cloud),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id}, data=entry.data
+        )
+        assert result["step_id"] == "reauth_confirm"
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"cloud_password": "p"})
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "reauth_successful"
+        await hass.async_block_till_done()
+    assert entry.data["credentials"]["service_token"] == "TOKEN"
+
+
+async def test_expired_session_starts_reauth(hass: HomeAssistant, ble_callbacks) -> None:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.xiaomi_mosquito.exceptions import XiaomiCloudAuthError
+
+    hass.config.components.add("bluetooth_adapters")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=MAC,
+        data={
+            "mac": MAC, "did": "blt.3.abc", "token": TOKEN, "beaconkey": KEY,
+            "cloud_username": "u@x.com", "cloud_region": "de", "credentials": CREDS,
+        },
+    )
+    entry.add_to_hass(hass)
+    cloud = _mock_cloud()
+    cloud.get_props = AsyncMock(side_effect=XiaomiCloudAuthError("expired"))
+    with patch("custom_components.xiaomi_mosquito.coordinator.XiaomiCloud", return_value=cloud):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    flows = hass.config_entries.flow.async_progress()
+    assert any(f["context"]["source"] == "reauth" for f in flows)
 
 
 async def test_bluetooth_discovery_filters(hass: HomeAssistant, ble_callbacks) -> None:

@@ -2,19 +2,28 @@
 
 from __future__ import annotations
 
+import base64
+from collections.abc import Mapping
 import logging
 import re
 from typing import Any
 
+import aiohttp
 import voluptuous as vol
 
 from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
     async_discovered_service_info,
 )
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
     NumberSelector,
@@ -28,21 +37,22 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .cloud import (
-    XiaomiCloud,
+from .auth import XiaomiAuth, XiaomiCredentials, mask
+from .cloud import XiaomiCloud
+from .exceptions import (
+    XiaomiCaptchaRequired,
     XiaomiCloudAuthError,
     XiaomiCloudError,
-    XiaomiCloudVerificationRequired,
-    random_device_id,
+    XiaomiConnectionError,
+    XiaomiVerificationRequired,
 )
 from .const import (
     CLOUD_REGIONS,
     CONF_BEACONKEY,
     CONF_CLOUD_PASSWORD,
     CONF_CLOUD_REGION,
-    CONF_CLOUD_SESSION,
     CONF_CLOUD_USERNAME,
-    CONF_DEVICE_ID,
+    CONF_CREDENTIALS,
     CONF_DID,
     CONF_MAC,
     CONF_TOKEN,
@@ -90,10 +100,15 @@ class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """Initialize."""
         self._discovered_mac: str | None = None
+        self._session: aiohttp.ClientSession | None = None
+        self._auth: XiaomiAuth | None = None
         self._cloud: XiaomiCloud | None = None
-        self._cloud_input: dict[str, Any] = {}
+        self._username: str = ""
+        self._region: str = "de"
+        self._captcha_image: str = ""
+        self._verify_method: str = ""
+        self._verify_target: str = ""
         self._devices: dict[str, dict[str, Any]] = {}
-        self._verify_url: str | None = None
 
     @staticmethod
     @callback
@@ -121,20 +136,22 @@ class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
         """Choose how to obtain the keys."""
         return self.async_show_menu(step_id="user", menu_options=["cloud", "manual"])
 
-    async def async_step_cloud(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Log in to the Xiaomi account."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            self._cloud_input = user_input
-            return await self._async_cloud_login()
+    def _get_session(self) -> aiohttp.ClientSession:
+        if self._session is None:
+            # Own session without cookie jar: login cookies are handled by hand.
+            self._session = async_create_clientsession(
+                self.hass, cookie_jar=aiohttp.DummyCookieJar()
+            )
+        return self._session
 
-        schema = vol.Schema(
+    def _cloud_schema(self) -> vol.Schema:
+        return vol.Schema(
             {
-                vol.Required(CONF_CLOUD_USERNAME, default=self._cloud_input.get(CONF_CLOUD_USERNAME, "")): str,
+                vol.Required(CONF_CLOUD_USERNAME, default=self._username): str,
                 vol.Required(CONF_CLOUD_PASSWORD): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.PASSWORD)
                 ),
-                vol.Required(CONF_CLOUD_REGION, default=self._cloud_input.get(CONF_CLOUD_REGION, "de")): SelectSelector(
+                vol.Required(CONF_CLOUD_REGION, default=self._region): SelectSelector(
                     SelectSelectorConfig(
                         options=list(CLOUD_REGIONS),
                         translation_key="region",
@@ -143,71 +160,132 @@ class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
             }
         )
-        return self.async_show_form(step_id="cloud", data_schema=schema, errors=errors)
 
-    async def _async_cloud_login(self) -> ConfigFlowResult:
-        data = self._cloud_input
-        if self._cloud is None:
-            self._cloud = XiaomiCloud(
-                async_get_clientsession(self.hass),
-                data[CONF_CLOUD_USERNAME],
-                data[CONF_CLOUD_PASSWORD],
-                data[CONF_CLOUD_REGION],
-                device_id=random_device_id(),
-            )
-        else:
-            self._cloud.username = data[CONF_CLOUD_USERNAME]
-            self._cloud._password = data[CONF_CLOUD_PASSWORD]  # noqa: SLF001
-            self._cloud.region = data[CONF_CLOUD_REGION]
-        errors: dict[str, str] = {}
+    async def _run(self, coro) -> tuple[ConfigFlowResult | None, dict[str, str]]:
+        """Run one login step: return the next flow step or the form errors."""
         try:
-            await self._cloud.login()
-            devices = await self._cloud.get_devices()
-        except XiaomiCloudVerificationRequired as err:
-            self._verify_url = err.url
-            return await self.async_step_verify()
+            creds: XiaomiCredentials = await coro
+        except XiaomiCaptchaRequired as err:
+            self._captcha_image = base64.b64encode(err.image).decode()
+            return await self.async_step_captcha(), {}
+        except XiaomiVerificationRequired as err:
+            self._verify_method = err.method
+            self._verify_target = err.target
+            return await self.async_step_verify(), {}
         except XiaomiCloudAuthError:
-            errors["base"] = "invalid_auth"
+            return None, {"base": "invalid_auth"}
+        except XiaomiConnectionError:
+            return None, {"base": "cannot_connect"}
         except XiaomiCloudError as err:
-            _LOGGER.warning("Xiaomi cloud error: %s", err)
-            errors["base"] = "cannot_connect"
-        else:
-            self._devices = {
-                str(dev["did"]): dev
-                for dev in devices
-                if dev.get("model") in SUPPORTED_MODELS
-            }
-            if not self._devices:
-                return self.async_abort(reason="no_devices")
-            return await self.async_step_select()
+            _LOGGER.warning("Xiaomi login rejected: %s", err)
+            return None, {"base": "login_failed"}
+        return await self._logged_in(creds), {}
+
+    async def _logged_in(self, creds: XiaomiCredentials) -> ConfigFlowResult:
+        """Login finished: re-auth update or list the account's repellents."""
+        if self.source == SOURCE_REAUTH:
+            entry = self._get_reauth_entry()
+            old = entry.data.get(CONF_CREDENTIALS) or {}
+            if old.get("user_id") and str(old["user_id"]) != creds.user_id:
+                return self.async_abort(reason="wrong_account")
+            return self.async_update_reload_and_abort(
+                entry,
+                data={
+                    **entry.data,
+                    CONF_CLOUD_USERNAME: self._username,
+                    CONF_CREDENTIALS: creds.as_dict(),
+                },
+            )
+        _LOGGER.debug("Xiaomi account logged in (userId=%s)", mask(creds.user_id))
+        self._cloud = XiaomiCloud(self._get_session(), creds, self._region)
+        try:
+            devices = await self._cloud.get_devices()
+        except XiaomiCloudError as err:
+            _LOGGER.warning("Could not list Xiaomi devices: %s", err)
+            return self.async_abort(reason="cannot_connect")
+        self._devices = {
+            str(dev["did"]): dev for dev in devices if dev.get("model") in SUPPORTED_MODELS
+        }
+        if not self._devices:
+            return self.async_abort(reason="no_devices")
+        return await self.async_step_select()
+
+    async def async_step_cloud(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Log in to the Xiaomi account."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._username = user_input[CONF_CLOUD_USERNAME].strip()
+            self._region = user_input[CONF_CLOUD_REGION]
+            self._auth = XiaomiAuth(self._get_session())
+            result, errors = await self._run(
+                self._auth.login(self._username, user_input[CONF_CLOUD_PASSWORD])
+            )
+            if result is not None:
+                return result
+        return self.async_show_form(step_id="cloud", data_schema=self._cloud_schema(), errors=errors)
+
+    async def async_step_captcha(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Xiaomi asks for a captcha."""
+        errors: dict[str, str] = {}
+        if user_input is not None and self._auth is not None:
+            result, errors = await self._run(self._auth.submit_captcha(user_input["captcha"]))
+            if result is not None:
+                return result
         return self.async_show_form(
-            step_id="cloud",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_CLOUD_USERNAME, default=data[CONF_CLOUD_USERNAME]): str,
-                    vol.Required(CONF_CLOUD_PASSWORD): TextSelector(
-                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
-                    ),
-                    vol.Required(CONF_CLOUD_REGION, default=data[CONF_CLOUD_REGION]): SelectSelector(
-                        SelectSelectorConfig(
-                            options=list(CLOUD_REGIONS),
-                            translation_key="region",
-                            mode=SelectSelectorMode.DROPDOWN,
-                        )
-                    ),
-                }
-            ),
+            step_id="captcha",
+            data_schema=vol.Schema({vol.Required("captcha"): str}),
             errors=errors,
+            description_placeholders={
+                "captcha_img": f'<img src="data:image/jpeg;base64,{self._captcha_image}"/>'
+            },
         )
 
     async def async_step_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask the user to complete Xiaomi's verification in a browser, then retry."""
-        if user_input is not None:
-            return await self._async_cloud_login()
+        """Two-step verification: Xiaomi sent a code by SMS or email."""
+        errors: dict[str, str] = {}
+        if user_input is not None and self._auth is not None:
+            result, errors = await self._run(self._auth.submit_verification(user_input["code"]))
+            if result is not None:
+                return result
         return self.async_show_form(
             step_id="verify",
-            data_schema=vol.Schema({}),
-            description_placeholders={"url": self._verify_url or ""},
+            data_schema=vol.Schema({vol.Required("code"): str}),
+            errors=errors,
+            description_placeholders={
+                "method": self._verify_method,
+                "target": self._verify_target,
+            },
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """The Xiaomi session expired and could not be renewed."""
+        self._username = entry_data.get(CONF_CLOUD_USERNAME, "")
+        self._region = entry_data.get(CONF_CLOUD_REGION, "de")
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the password again."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._auth = XiaomiAuth(self._get_session())
+            result, errors = await self._run(
+                self._auth.login(self._username, user_input[CONF_CLOUD_PASSWORD])
+            )
+            if result is not None:
+                return result
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_CLOUD_PASSWORD): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    )
+                }
+            ),
+            errors=errors,
+            description_placeholders={"username": self._username},
         )
 
     async def async_step_select(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -233,11 +311,9 @@ class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_DID: str(dev["did"]),
                     CONF_TOKEN: _norm_hex(dev.get("token")),
                     CONF_BEACONKEY: _norm_hex(beaconkey),
-                    CONF_CLOUD_USERNAME: self._cloud_input[CONF_CLOUD_USERNAME],
-                    CONF_CLOUD_PASSWORD: self._cloud_input[CONF_CLOUD_PASSWORD],
-                    CONF_CLOUD_REGION: self._cloud_input[CONF_CLOUD_REGION],
-                    CONF_DEVICE_ID: self._cloud.device_id,
-                    CONF_CLOUD_SESSION: self._cloud.auth_data,
+                    CONF_CLOUD_USERNAME: self._username,
+                    CONF_CLOUD_REGION: self._region,
+                    CONF_CREDENTIALS: self._cloud.credentials.as_dict(),
                 },
                 options=_default_options(),
             )

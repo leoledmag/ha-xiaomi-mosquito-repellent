@@ -12,25 +12,28 @@ from pathlib import Path
 from typing import Any
 import zipfile
 
+import aiohttp
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import (
+    async_create_clientsession,
+    async_get_clientsession,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .ble import BleError, LegacySession, dump_gatt, legacy_login, write_payload
-from .cloud import XiaomiCloud, XiaomiCloudError
+from .auth import XiaomiCredentials, mask
+from .cloud import XiaomiCloud
+from .exceptions import XiaomiCloudAuthError, XiaomiCloudError
 from .const import (
     CONF_BEACONKEY,
-    CONF_CLOUD_PASSWORD,
     CONF_CLOUD_REGION,
-    CONF_CLOUD_SESSION,
-    CONF_CLOUD_USERNAME,
-    CONF_DEVICE_ID,
+    CONF_CREDENTIALS,
     CONF_DID,
     CONF_MAC,
     CONF_TOKEN,
@@ -96,14 +99,13 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         self.mac: str = entry.data[CONF_MAC].upper()
         poll = entry.options.get(OPT_CLOUD_POLL, DEFAULT_CLOUD_POLL)
         self.cloud: XiaomiCloud | None = None
-        if entry.data.get(CONF_CLOUD_USERNAME) and entry.data.get(CONF_CLOUD_PASSWORD):
+        if entry.data.get(CONF_CREDENTIALS):
+            # Own session without cookie jar: login cookies are handled by hand.
             self.cloud = XiaomiCloud(
-                async_get_clientsession(hass),
-                entry.data[CONF_CLOUD_USERNAME],
-                entry.data[CONF_CLOUD_PASSWORD],
+                async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar()),
+                XiaomiCredentials.from_dict(entry.data[CONF_CREDENTIALS]),
                 entry.data.get(CONF_CLOUD_REGION, "cn"),
-                device_id=entry.data.get(CONF_DEVICE_ID),
-                auth=entry.data.get(CONF_CLOUD_SESSION),
+                on_credentials_updated=self._async_save_credentials,
             )
         super().__init__(
             hass,
@@ -240,13 +242,10 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
             values = await self.cloud.get_props(self.did, [SPEC_POWER, SPEC_TABLET, SPEC_BATTERY])
             self.state.cloud_online = await self.cloud.is_device_online(self.did)
         except XiaomiCloudError as err:
-            self.state.last_error = str(err)
-            _LOGGER.debug("%s: cloud refresh failed: %s", self.mac, err)
+            self._handle_cloud_error(err)
             if raise_on_error:
                 raise HomeAssistantError(f"Xiaomi cloud error: {err}") from err
             return
-        finally:
-            self._save_cloud_auth()
         if SPEC_POWER in values:
             self.state.power = bool(values[SPEC_POWER])
         if SPEC_TABLET in values:
@@ -258,14 +257,19 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
             self.state.source = SOURCE_CLOUD
         self.async_update_listeners()
 
+    async def _async_save_credentials(self, creds: XiaomiCredentials) -> None:
+        """Persist renewed session credentials (called by the cloud client)."""
+        data = {**self.config_entry.data, CONF_CREDENTIALS: creds.as_dict()}
+        self.hass.config_entries.async_update_entry(self.config_entry, data=data)
+        _LOGGER.debug("%s: Xiaomi session saved (userId=%s)", self.mac, mask(creds.user_id))
+
     @callback
-    def _save_cloud_auth(self) -> None:
-        if not self.cloud:
-            return
-        data = dict(self.config_entry.data)
-        if data.get(CONF_CLOUD_SESSION) != self.cloud.auth_data:
-            data[CONF_CLOUD_SESSION] = self.cloud.auth_data
-            self.hass.config_entries.async_update_entry(self.config_entry, data=data)
+    def _handle_cloud_error(self, err: XiaomiCloudError) -> None:
+        self.state.last_error = str(err)
+        _LOGGER.debug("%s: cloud error: %s", self.mac, err)
+        if isinstance(err, XiaomiCloudAuthError):
+            # passToken no longer valid: ask the user to log in again
+            self.config_entry.async_start_reauth(self.hass)
 
     # ------------------------------------------------------------- BLE GATT
     @asynccontextmanager
@@ -357,10 +361,10 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
             if self.cloud and self.did:
                 try:
                     await self.cloud.set_prop(self.did, *SPEC_POWER, on)
-                    self._save_cloud_auth()
                     self._set_optimistic(on)
                     return
                 except XiaomiCloudError as err:
+                    self._handle_cloud_error(err)
                     errors.append(f"Xiaomi cloud/hub: {err}")
             else:
                 errors.append("Xiaomi cloud: not configured")
@@ -384,6 +388,7 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         try:
             info = await self.cloud.fetch_plugin(MODEL)
         except XiaomiCloudError as err:
+            self._handle_cloud_error(err)
             raise HomeAssistantError(f"fetch_plugin failed: {err}") from err
         urls = sorted(set(_find_urls(info)))
         target = Path(self.hass.config.path(DOMAIN, "plugin"))

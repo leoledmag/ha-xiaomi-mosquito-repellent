@@ -27,6 +27,25 @@ from _loader import load
 
 wx = load()
 cloud_mod = wx.cloud
+auth_mod = wx.auth
+exc = wx.exceptions
+
+
+async def interactive_login(session: aiohttp.ClientSession, user: str, password: str):
+    """Log in handling captcha and two-step verification on the terminal."""
+    auth = auth_mod.XiaomiAuth(session)
+    step = auth.login(user, password)
+    while True:
+        try:
+            return await step
+        except exc.XiaomiCaptchaRequired as err:
+            path = Path("xiaomi_captcha.jpg")
+            path.write_bytes(err.image)
+            step = auth.submit_captcha(input(f"Captcha saved to {path.resolve()}. Text: "))
+        except exc.XiaomiVerificationRequired as err:
+            step = auth.submit_verification(
+                input(f"Xiaomi sent a code by {err.method} to {err.target}. Code: ")
+            )
 
 
 async def main() -> None:
@@ -41,15 +60,9 @@ async def main() -> None:
 
     user = args.user or input("Xiaomi account: ")
     password = getpass.getpass("Password: ")
-    async with aiohttp.ClientSession() as session:
-        cloud = cloud_mod.XiaomiCloud(session, user, password, args.region)
-        while True:
-            try:
-                await cloud.login()
-                break
-            except cloud_mod.XiaomiCloudVerificationRequired as err:
-                print(f"\nXiaomi requires verification. Open this URL in a browser:\n{err.url}\n")
-                input("Press Enter when done...")
+    async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as session:
+        creds = await interactive_login(session, user, password)
+        cloud = cloud_mod.XiaomiCloud(session, creds, args.region)
         devices = [d for d in await cloud.get_devices() if str(d.get("model", "")).startswith("zimi.mosq")]
         if not devices:
             print("No zimi.mosq.* device in this account/region")
@@ -57,7 +70,7 @@ async def main() -> None:
             did = str(dev["did"])
             try:
                 key = await cloud.get_beaconkey(did)
-            except cloud_mod.XiaomiCloudError as err:
+            except exc.XiaomiCloudError as err:
                 key = f"<error {err}>"
             print(json.dumps(
                 {"name": dev.get("name"), "model": dev.get("model"), "did": did, "mac": dev.get("mac"),
@@ -69,7 +82,7 @@ async def main() -> None:
             if args.set:
                 try:
                     print(await cloud.set_prop(did, 4, 1, args.set == "on"))
-                except cloud_mod.XiaomiCloudError as err:
+                except exc.XiaomiCloudError as err:
                     print(f"cloud set failed: {err}")
 
         if args.plugin:

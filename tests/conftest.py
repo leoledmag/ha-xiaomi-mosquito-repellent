@@ -14,7 +14,7 @@ if PKG not in sys.modules:
     package = types.ModuleType(PKG)
     package.__path__ = [str(SRC)]  # type: ignore[attr-defined]
     sys.modules[PKG] = package
-    for name in ("const", "crypto", "mibeacon", "ble", "cloud"):
+    for name in ("const", "crypto", "exceptions", "auth", "mibeacon", "ble", "cloud"):
         spec = importlib.util.spec_from_file_location(f"{PKG}.{name}", SRC / f"{name}.py")
         module = importlib.util.module_from_spec(spec)
         sys.modules[f"{PKG}.{name}"] = module

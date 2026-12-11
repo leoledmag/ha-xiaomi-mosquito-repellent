@@ -11,19 +11,15 @@ from homeassistant.core import HomeAssistant
 from . import WX08ZMConfigEntry
 from .const import (
     CONF_BEACONKEY,
-    CONF_CLOUD_PASSWORD,
-    CONF_CLOUD_SESSION,
     CONF_CLOUD_USERNAME,
-    CONF_DEVICE_ID,
+    CONF_CREDENTIALS,
     CONF_TOKEN,
 )
 
 TO_REDACT = {
     CONF_BEACONKEY,
-    CONF_CLOUD_PASSWORD,
-    CONF_CLOUD_SESSION,
     CONF_CLOUD_USERNAME,
-    CONF_DEVICE_ID,
+    CONF_CREDENTIALS,
     CONF_TOKEN,
 }
 

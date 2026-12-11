@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - run: pip install pytest pytest-asyncio pycryptodomex aiohttp cryptography pytest-homeassistant-custom-component
+      - run: pip install pytest pytest-asyncio pycryptodomex aiohttp cryptography aioresponses pytest-homeassistant-custom-component
       - name: Install Home Assistant Bluetooth requirements
         run: |
           python - <<'PY' > ha_bt_requirements.txt

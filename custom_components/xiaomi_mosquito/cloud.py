@@ -1,11 +1,12 @@
 """Minimal asynchronous Xiaomi (Mi Home) cloud client.
 
 Standalone on purpose (only ``aiohttp`` + standard library) so it can be used
-both by Home Assistant and by the helper scripts in ``tools/``.
+both by Home Assistant and by the helper scripts in ``tools/``. The account
+login (captcha, two-step verification, ``passToken`` renewal) lives in
+``auth.py``.
 
 It implements what Mi Home does for this device:
 
-* account login (``serviceLogin`` / ``serviceLoginAuth2``) -> ``serviceToken``
 * encrypted (RC4) signed calls to ``api.io.mi.com/app``
 * device list (gives the BLE token), ``blt_get_beaconkey`` (beacon key)
 * MIoT spec property get / set (routed by Xiaomi to a BLE gateway/hub when
@@ -15,47 +16,32 @@ It implements what Mi Home does for this device:
 
 from __future__ import annotations
 
+import asyncio
 import base64
+from collections.abc import Awaitable, Callable
 import hashlib
 import json
 import logging
 import os
-import random
-import string
 import time
 from typing import Any
 
 import aiohttp
 
+from .auth import XiaomiAuth, XiaomiCredentials, mask, user_agent
+from .exceptions import (
+    XiaomiCloudApiError,
+    XiaomiCloudAuthError,
+    XiaomiCloudError,
+    XiaomiConnectionError,
+)
+
 _LOGGER = logging.getLogger(__name__)
 
-ACCOUNT_URL = "https://account.xiaomi.com/pass"
 TIMEOUT = aiohttp.ClientTimeout(total=30)
+CODE_AUTH = (2, 3)  # "auth err": serviceToken expired
 
-
-class XiaomiCloudError(Exception):
-    """Generic cloud failure."""
-
-
-class XiaomiCloudAuthError(XiaomiCloudError):
-    """Wrong username / password."""
-
-
-class XiaomiCloudVerificationRequired(XiaomiCloudError):
-    """Xiaomi requires an extra verification step in a browser (2FA/captcha)."""
-
-    def __init__(self, url: str, kind: str = "2fa") -> None:
-        super().__init__(f"Verification required ({kind}): {url}")
-        self.url = url
-        self.kind = kind
-
-
-class XiaomiCloudApiError(XiaomiCloudError):
-    """The API answered with an error code."""
-
-    def __init__(self, code: int | None, message: str) -> None:
-        super().__init__(f"Xiaomi cloud error {code}: {message}")
-        self.code = code
+CredentialsCallback = Callable[[XiaomiCredentials], Awaitable[None] | None]
 
 
 def _rc4_drop1024(key: bytes, data: bytes) -> bytes:
@@ -123,11 +109,6 @@ def generate_enc_params(
     return params
 
 
-def random_device_id() -> str:
-    """Return a random 'phone' id (kept stable to avoid repeated 2FA)."""
-    return "".join(random.choices(string.ascii_lowercase, k=16))
-
-
 def api_base(region: str) -> str:
     """Return the API base URL for a server region."""
     region = (region or "cn").lower()
@@ -136,182 +117,98 @@ def api_base(region: str) -> str:
     return f"https://{region}.api.io.mi.com/app"
 
 
-def _parse_account_json(text: str) -> dict[str, Any]:
-    return json.loads(text.replace("&&&START&&&", "", 1))
-
 
 class XiaomiCloud:
-    """Xiaomi cloud client."""
+    """Signed (RC4) calls to ``{region}.api.io.mi.com`` with automatic session renewal.
+
+    Only the session credentials (``userId``/``passToken``/``ssecurity``/
+    ``serviceToken``) are used: the password is never stored. When the
+    ``serviceToken`` expires it is renewed with ``passToken``; if that fails a
+    :class:`XiaomiCloudAuthError` is raised so Home Assistant can ask to log in again.
+    """
 
     def __init__(
         self,
         session: aiohttp.ClientSession,
-        username: str,
-        password: str,
+        credentials: XiaomiCredentials,
         region: str = "cn",
-        device_id: str | None = None,
-        auth: dict[str, Any] | None = None,
+        on_credentials_updated: CredentialsCallback | None = None,
     ) -> None:
         self._session = session
-        self.username = username
-        self._password = password
+        self.credentials = credentials
         self.region = region
-        self.device_id = device_id or random_device_id()
-        self._agent = (
-            f"Android-7.1.1-1.0.0-ONEPLUS A3010-136-{self.device_id.upper()} "
-            "APP/xiaomi.smarthome APPV/62830"
-        )
-        auth = auth or {}
-        self.user_id: str | None = auth.get("user_id")
-        self.ssecurity: str | None = auth.get("ssecurity")
-        self.service_token: str | None = auth.get("service_token")
+        self._on_credentials_updated = on_credentials_updated
+        self._agent = user_agent()
+        self._relogin_lock = asyncio.Lock()
 
-    # ------------------------------------------------------------------ auth
-    @property
-    def auth_data(self) -> dict[str, Any]:
-        """Return the cached login data (stored in the config entry)."""
-        return {
-            "user_id": self.user_id,
-            "ssecurity": self.ssecurity,
-            "service_token": self.service_token,
-        }
+    async def refresh_session(self) -> None:
+        """Renew ``serviceToken`` with ``passToken`` (raises XiaomiCloudAuthError)."""
+        old_token = self.credentials.service_token
+        async with self._relogin_lock:
+            if self.credentials.service_token != old_token:
+                return  # already renewed by another call
+            auth = XiaomiAuth(self._session)
+            self.credentials = await auth.login_with_token(
+                self.credentials.user_id, self.credentials.pass_token
+            )
+            _LOGGER.debug("Xiaomi session renewed (userId=%s)", mask(self.credentials.user_id))
+            if self._on_credentials_updated:
+                res = self._on_credentials_updated(self.credentials)
+                if asyncio.iscoroutine(res):
+                    await res
 
-    @property
-    def logged_in(self) -> bool:
-        """Return True when a session is available."""
-        return bool(self.user_id and self.ssecurity and self.service_token)
-
-    def _login_cookies(self) -> dict[str, str]:
-        return {"sdkVersion": "accountsdk-18.8.15", "deviceId": self.device_id}
-
-    async def login(self) -> None:
-        """Log in and obtain ssecurity + serviceToken."""
-        headers = {
-            "User-Agent": self._agent,
-            "Content-Type": "application/x-www-form-urlencoded",
-        }
-        jar = aiohttp.CookieJar(unsafe=True)
-        async with aiohttp.ClientSession(cookie_jar=jar, timeout=TIMEOUT) as http:
-            cookies = {"userId": self.username, **self._login_cookies()}
-            async with http.get(
-                f"{ACCOUNT_URL}/serviceLogin",
-                params={"sid": "xiaomiio", "_json": "true"},
-                headers=headers,
-                cookies=cookies,
-            ) as resp:
-                if resp.status != 200:
-                    raise XiaomiCloudError(f"serviceLogin HTTP {resp.status}")
-                step1 = _parse_account_json(await resp.text())
-            sign = step1.get("_sign", "")
-
-            fields = {
-                "sid": "xiaomiio",
-                "hash": hashlib.md5(self._password.encode()).hexdigest().upper(),
-                "callback": "https://sts.api.io.mi.com/sts",
-                "qs": "%3Fsid%3Dxiaomiio%26_json%3Dtrue",
-                "user": self.username,
-                "_sign": sign,
-                "_json": "true",
-            }
-            async with http.post(
-                f"{ACCOUNT_URL}/serviceLoginAuth2",
-                params=fields,
-                headers=headers,
-                cookies=self._login_cookies(),
-            ) as resp:
-                if resp.status != 200:
-                    raise XiaomiCloudError(f"serviceLoginAuth2 HTTP {resp.status}")
-                step2 = _parse_account_json(await resp.text())
-
-            if step2.get("notificationUrl"):
-                url = step2["notificationUrl"]
-                if url.startswith("/"):
-                    url = "https://account.xiaomi.com" + url
-                raise XiaomiCloudVerificationRequired(url, "2fa")
-            if step2.get("captchaUrl"):
-                url = step2["captchaUrl"]
-                if url.startswith("/"):
-                    url = "https://account.xiaomi.com" + url
-                raise XiaomiCloudVerificationRequired(url, "captcha")
-            if not step2.get("ssecurity") or not step2.get("location"):
-                raise XiaomiCloudAuthError(
-                    step2.get("desc") or step2.get("description") or "Invalid credentials"
-                )
-
-            self.ssecurity = step2["ssecurity"]
-            self.user_id = str(step2.get("userId"))
-            location = step2["location"]
-
-            async with http.get(location, headers=headers, allow_redirects=True) as resp:
-                token = resp.cookies.get("serviceToken")
-                service_token = token.value if token else None
-                if not service_token:
-                    for hist in resp.history:
-                        cookie = hist.cookies.get("serviceToken")
-                        if cookie:
-                            service_token = cookie.value
-                if not service_token:
-                    for cookie in jar:
-                        if cookie.key == "serviceToken":
-                            service_token = cookie.value
-            if not service_token:
-                raise XiaomiCloudError("No serviceToken received")
-            self.service_token = service_token
-        _LOGGER.debug("Logged in to Xiaomi cloud as user %s", self.user_id)
-
-    # ------------------------------------------------------------------- api
     async def request(self, path: str, data: dict[str, Any], _retry: bool = True) -> Any:
         """Call an encrypted Mi Home API endpoint and return ``result``."""
-        if not self.logged_in:
-            await self.login()
+        creds = self.credentials
         url = api_base(self.region) + path
         nonce = generate_nonce()
-        snonce = signed_nonce(self.ssecurity or "", nonce)
+        snonce = signed_nonce(creds.ssecurity, nonce)
         params = {"data": json.dumps(data, separators=(",", ":"))}
-        fields = generate_enc_params(url, "POST", snonce, nonce, params, self.ssecurity or "")
+        fields = generate_enc_params(url, "POST", snonce, nonce, params, creds.ssecurity)
+        cookies = {
+            "userId": creds.user_id,
+            "cUserId": creds.c_user_id,
+            "serviceToken": creds.service_token,
+            "yetAnotherServiceToken": creds.service_token,
+            "locale": "en_US",
+            "channel": "MI_APP_STORE",
+        }
         headers = {
             "Accept-Encoding": "identity",
             "User-Agent": self._agent,
             "Content-Type": "application/x-www-form-urlencoded",
             "x-xiaomi-protocal-flag-cli": "PROTOCAL-HTTP2",
             "MIOT-ENCRYPT-ALGORITHM": "ENCRYPT-RC4",
+            "Cookie": "; ".join(f"{k}={v}" for k, v in cookies.items() if v),
         }
-        cookies = {
-            "userId": str(self.user_id),
-            "yetAnotherServiceToken": self.service_token or "",
-            "serviceToken": self.service_token or "",
-            "locale": "en_GB",
-            "timezone": "GMT+01:00",
-            "is_daylight": "0",
-            "dst_offset": "0",
-            "channel": "MI_APP_STORE",
-        }
-        cookie_header = "; ".join(f"{k}={v}" for k, v in cookies.items())
-        headers["Cookie"] = cookie_header
-        async with self._session.post(url, data=fields, headers=headers, timeout=TIMEOUT) as resp:
-            text = await resp.text()
-            status = resp.status
-        if status in (401, 403):
-            if _retry:
-                self.service_token = None
-                await self.login()
-                return await self.request(path, data, _retry=False)
-            raise XiaomiCloudAuthError(f"HTTP {status}")
-        if status != 200:
-            raise XiaomiCloudError(f"HTTP {status}: {text[:200]}")
         try:
-            payload = json.loads(decrypt_rc4(snonce, text))
-        except Exception:  # noqa: BLE001 - some errors come back in clear text
+            async with self._session.post(url, data=fields, headers=headers, timeout=TIMEOUT) as resp:
+                text = await resp.text()
+                status = resp.status
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise XiaomiConnectionError(f"Connection error with {url.split('/')[2]}") from err
+
+        expired = status in (401, 403)
+        payload: dict[str, Any] = {}
+        if not expired:
+            if status != 200:
+                raise XiaomiCloudError(f"HTTP {status}")
             try:
-                payload = json.loads(text)
-            except ValueError as err:
-                raise XiaomiCloudError(f"Invalid answer: {text[:200]}") from err
+                payload = json.loads(decrypt_rc4(snonce, text))
+            except Exception:  # noqa: BLE001 - some errors come back in clear text
+                try:
+                    payload = json.loads(text)
+                except ValueError as err:
+                    raise XiaomiCloudError("Invalid API answer") from err
+            expired = payload.get("code") in CODE_AUTH
+        if expired:
+            if not _retry:
+                raise XiaomiCloudAuthError("The Xiaomi session has expired")
+            await self.refresh_session()
+            return await self.request(path, data, _retry=False)
+
         code = payload.get("code")
         if code not in (0, None):
-            if code in (2, 3) and _retry:  # auth expired
-                self.service_token = None
-                await self.login()
-                return await self.request(path, data, _retry=False)
             raise XiaomiCloudApiError(code, str(payload.get("message")))
         return payload.get("result")
 

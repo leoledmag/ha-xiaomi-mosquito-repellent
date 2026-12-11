@@ -12,7 +12,7 @@
       },
       "cloud": {
         "title": "Xiaomi account",
-        "description": "Account where the repellent is bound in Mi Home. The server must be the one selected in the Mi Home app (Europe = de).",
+        "description": "Account where the repellent is bound in Mi Home. The server must be the one selected in the Mi Home app (Europe = de). The password is only used to log in and is never stored.",
         "data": {
           "cloud_username": "Email, phone or Xiaomi ID",
           "cloud_password": "Password",
@@ -20,8 +20,11 @@
         }
       },
       "verify": {
-        "title": "Xiaomi verification required",
-        "description": "Xiaomi asks to confirm this login. Open this link in a browser, complete the verification (code by SMS/email) and then press Submit:\n\n{url}"
+        "title": "Two-step verification",
+        "description": "Xiaomi sent a verification code by {method} to {target}. Enter it below.",
+        "data": {
+          "code": "Verification code"
+        }
       },
       "select": {
         "title": "Choose the device",
@@ -37,6 +40,20 @@
           "token": "Token",
           "beaconkey": "Beacon key"
         }
+      },
+      "captcha": {
+        "title": "Captcha",
+        "description": "Xiaomi asks you to solve this captcha:\n\n{captcha_img}",
+        "data": {
+          "captcha": "Captcha text"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Xiaomi session expired",
+        "description": "The Xiaomi session of {username} could not be renewed. Enter the password again.",
+        "data": {
+          "cloud_password": "Password"
+        }
       }
     },
     "error": {
@@ -44,13 +61,17 @@
       "cannot_connect": "Could not connect to the Xiaomi cloud",
       "invalid_mac": "Invalid MAC address",
       "invalid_token": "The token must be 24 hexadecimal characters",
-      "invalid_beaconkey": "The beacon key must be 24 or 32 hexadecimal characters"
+      "invalid_beaconkey": "The beacon key must be 24 or 32 hexadecimal characters",
+      "login_failed": "Xiaomi rejected the login, try again later"
     },
     "abort": {
       "already_configured": "Device already configured",
       "not_supported": "Not a WX08ZM",
       "no_devices": "No zimi.mosq.v1 device found in this account/server",
-      "invalid_mac": "The cloud did not return a valid MAC for the device"
+      "invalid_mac": "The cloud did not return a valid MAC for the device",
+      "cannot_connect": "Could not connect to the Xiaomi cloud",
+      "wrong_account": "This is a different Xiaomi account than the one configured",
+      "reauth_successful": "Session renewed"
     }
   },
   "options": {

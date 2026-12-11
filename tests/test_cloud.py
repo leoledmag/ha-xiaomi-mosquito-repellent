@@ -53,3 +53,61 @@ def test_enc_params_keys():
 def test_api_base():
     assert api_base("cn") == "https://api.io.mi.com/app"
     assert api_base("de") == "https://de.api.io.mi.com/app"
+
+
+# ---------------------------------------------------------------- session renewal
+import json  # noqa: E402
+import re  # noqa: E402
+from unittest.mock import patch  # noqa: E402
+
+import aiohttp  # noqa: E402
+from aioresponses import aioresponses  # noqa: E402
+import pytest  # noqa: E402
+from wx08zm.auth import XiaomiCredentials  # noqa: E402
+from wx08zm.cloud import XiaomiCloud  # noqa: E402
+from wx08zm.exceptions import XiaomiCloudAuthError  # noqa: E402
+
+API = "https://de.api.io.mi.com/app/v2/device/blt_get_beaconkey"
+SERVICE_LOGIN = re.compile(r"^https://account\.xiaomi\.com/pass/serviceLogin\?.*$")
+STS = "https://sts.api.io.mi.com/sts?d=new"
+
+
+def _creds(token: str = "OLD") -> XiaomiCredentials:
+    return XiaomiCredentials(
+        user_id="123", pass_token="PASS", ssecurity=SSECURITY, service_token=token
+    )
+
+
+def _encrypted(result: dict) -> str:
+    return encrypt_rc4(signed_nonce(SSECURITY, NONCE), json.dumps({"code": 0, "result": result}))
+
+
+@pytest.mark.asyncio
+async def test_request_renews_expired_session():
+    saved = []
+    async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as session:
+        cloud = XiaomiCloud(session, _creds(), "de", on_credentials_updated=saved.append)
+        with aioresponses() as m, patch("wx08zm.cloud.generate_nonce", return_value=NONCE):
+            m.post(API, status=401)
+            m.get(
+                SERVICE_LOGIN,
+                body="&&&START&&&" + json.dumps(
+                    {"code": 0, "ssecurity": SSECURITY, "passToken": "PASS2", "location": STS}
+                ),
+            )
+            m.get(STS, status=200, headers={"Set-Cookie": "serviceToken=NEW; Path=/"}, body="ok")
+            m.post(API, status=200, body=_encrypted({"beaconkey": "aabbcc"}))
+            assert await cloud.get_beaconkey("blt.1") == "aabbcc"
+    assert cloud.credentials.service_token == "NEW"
+    assert saved and saved[0].pass_token == "PASS2"
+
+
+@pytest.mark.asyncio
+async def test_request_reauth_needed_when_pass_token_expired():
+    async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as session:
+        cloud = XiaomiCloud(session, _creds(), "de")
+        with aioresponses() as m, patch("wx08zm.cloud.generate_nonce", return_value=NONCE):
+            m.post(API, status=401)
+            m.get(SERVICE_LOGIN, body="&&&START&&&" + json.dumps({"code": 70016}))
+            with pytest.raises(XiaomiCloudAuthError):
+                await cloud.get_beaconkey("blt.1")

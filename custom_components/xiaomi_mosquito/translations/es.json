@@ -12,7 +12,7 @@
       },
       "cloud": {
         "title": "Cuenta Xiaomi",
-        "description": "Cuenta donde está vinculado el repelente en Mi Home. El servidor debe ser el seleccionado en la app Mi Home (Europa = de).",
+        "description": "Cuenta donde está vinculado el repelente en Mi Home. El servidor debe ser el seleccionado en la app Mi Home (Europa = de). La contraseña solo se usa para iniciar sesión y nunca se guarda.",
         "data": {
           "cloud_username": "Email, teléfono o Xiaomi ID",
           "cloud_password": "Contraseña",
@@ -20,8 +20,11 @@
         }
       },
       "verify": {
-        "title": "Xiaomi pide verificación",
-        "description": "Xiaomi pide confirmar este inicio de sesión. Abre este enlace en un navegador, completa la verificación (código por SMS/email) y luego pulsa Enviar:\n\n{url}"
+        "title": "Verificación en dos pasos",
+        "description": "Xiaomi ha enviado un código de verificación por {method} a {target}. Introdúcelo abajo.",
+        "data": {
+          "code": "Código de verificación"
+        }
       },
       "select": {
         "title": "Elige el dispositivo",
@@ -37,6 +40,20 @@
           "token": "Token",
           "beaconkey": "Beacon key"
         }
+      },
+      "captcha": {
+        "title": "Captcha",
+        "description": "Xiaomi pide resolver este captcha:\n\n{captcha_img}",
+        "data": {
+          "captcha": "Texto del captcha"
+        }
+      },
+      "reauth_confirm": {
+        "title": "La sesión de Xiaomi ha caducado",
+        "description": "No se pudo renovar la sesión de Xiaomi de {username}. Vuelve a introducir la contraseña.",
+        "data": {
+          "cloud_password": "Contraseña"
+        }
       }
     },
     "error": {
@@ -44,13 +61,17 @@
       "cannot_connect": "No se pudo conectar con la nube de Xiaomi",
       "invalid_mac": "MAC no válida",
       "invalid_token": "El token debe tener 24 caracteres hexadecimales",
-      "invalid_beaconkey": "La beacon key debe tener 24 o 32 caracteres hexadecimales"
+      "invalid_beaconkey": "La beacon key debe tener 24 o 32 caracteres hexadecimales",
+      "login_failed": "Xiaomi rechazó el inicio de sesión, inténtalo más tarde"
     },
     "abort": {
       "already_configured": "El dispositivo ya está configurado",
       "not_supported": "No es un WX08ZM",
       "no_devices": "No se encontró ningún zimi.mosq.v1 en esta cuenta/servidor",
-      "invalid_mac": "La nube no devolvió una MAC válida para el dispositivo"
+      "invalid_mac": "La nube no devolvió una MAC válida para el dispositivo",
+      "cannot_connect": "No se pudo conectar con la nube de Xiaomi",
+      "wrong_account": "Es una cuenta de Xiaomi distinta de la configurada",
+      "reauth_successful": "Sesión renovada"
     }
   },
   "options": {

@@ -59,8 +59,13 @@ El dispositivo aparece solo en *Dispositivos descubiertos*. Si no,
 *Ajustes → Dispositivos y servicios → Añadir integración → Xiaomi Mosquito Repellent*.
 
 1. **Cuenta Xiaomi (recomendado)**: usuario, contraseña y servidor (Europa = `de`).
-   Si Xiaomi pide verificación, se muestra un enlace: ábrelo, verifica y pulsa
-   Enviar. Se obtienen solos el token BLE, la beacon key y el `did`.
+   Se obtienen solos el token BLE, la beacon key y el `did`.
+   - Si Xiaomi pide **verificación en dos pasos**, envía un código por SMS o
+     correo y Home Assistant te lo pide directamente. Si pide un **captcha**, la
+     imagen aparece en el formulario.
+   - La **contraseña nunca se guarda**: solo se conserva la sesión (`passToken`),
+     que se renueva sola. Si alguna vez caduca, Home Assistant muestra un aviso de
+     *Volver a autenticar* y solo pide de nuevo la contraseña.
 2. **Manual**: MAC, token (24 hex) y beacon key (24 hex). Puedes sacarlos con
    `tools/xiaomi_cloud.py` o con Xiaomi‑cloud‑tokens‑extractor.
 
@@ -126,10 +131,19 @@ python3 tools/ble_probe.py AA:BB:CC:DD:EE:FF --token <token> --dump
 ## Desarrollo
 
 ```bash
-pip install pytest pytest-asyncio pycryptodomex aiohttp cryptography
+pip install pytest pytest-asyncio pycryptodomex aiohttp cryptography aioresponses
 pytest tests                    # protocolo (sin Home Assistant)
 pip install pytest-homeassistant-custom-component
 pytest tests_ha -o asyncio_mode=auto   # integración dentro de HA
 ```
+
+## Créditos
+
+* Inicio de sesión en la cuenta Xiaomi (captcha, verificación en dos pasos,
+  renovación con `passToken`) tomado de
+  [ha-xiaomi-cloud-camera](https://github.com/leoledmag/ha-xiaomi-cloud-camera),
+  basado a su vez en [go2rtc](https://github.com/AlexxIT/go2rtc) (MIT, Alexey Khit)
+  y [Xiaomi-cloud-tokens-extractor](https://github.com/PiotrMachowski/Xiaomi-cloud-tokens-extractor)
+  (MIT, Piotr Machowski).
 
 Licencia MIT. No afiliado con Xiaomi.

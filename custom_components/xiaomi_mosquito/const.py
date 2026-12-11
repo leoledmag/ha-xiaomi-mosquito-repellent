@@ -50,10 +50,9 @@ CONF_DID: Final = "did"
 CONF_TOKEN: Final = "token"
 CONF_BEACONKEY: Final = "beaconkey"
 CONF_CLOUD_USERNAME: Final = "cloud_username"
-CONF_CLOUD_PASSWORD: Final = "cloud_password"
+CONF_CLOUD_PASSWORD: Final = "cloud_password"  # only used in the login form, never stored
 CONF_CLOUD_REGION: Final = "cloud_region"
-CONF_CLOUD_SESSION: Final = "cloud_session"
-CONF_DEVICE_ID: Final = "device_id"  # persistent "phone" id used for Xiaomi login
+CONF_CREDENTIALS: Final = "credentials"  # userId/passToken/ssecurity/serviceToken
 
 # Options
 OPT_CONTROL_MODE: Final = "control_mode"
