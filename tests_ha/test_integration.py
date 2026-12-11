@@ -2,9 +2,8 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from Cryptodome.Cipher import AES
 import pytest
-
+from Cryptodome.Cipher import AES
 from homeassistant import config_entries
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
@@ -24,8 +23,12 @@ def frame(objects: bytes) -> bytes:
     mac_rev = bytes.fromhex(MAC.replace(":", ""))[::-1]
     header = frctrl.to_bytes(2, "little") + (0x040A).to_bytes(2, "little") + b"\x09"
     ext = b"\x00\x00\x01"
-    cipher = AES.new(normalize_beaconkey(bytes.fromhex(KEY)), AES.MODE_CCM,
-                     nonce=header + ext + mac_rev[:-1], mac_len=4)
+    cipher = AES.new(
+        normalize_beaconkey(bytes.fromhex(KEY)),
+        AES.MODE_CCM,
+        nonce=header + ext + mac_rev[:-1],
+        mac_len=4,
+    )
     cipher.update(b"\x11")
     enc, tag = cipher.encrypt_and_digest(objects)
     return header + mac_rev + enc + ext + tag[-1:]
@@ -61,9 +64,13 @@ def ble_callbacks():
 
 async def _manual_entry(hass: HomeAssistant):
     hass.config.components.add("bluetooth_adapters")
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
     assert result["type"] is FlowResultType.MENU
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "manual"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "manual"}
+    )
     assert result["step_id"] == "manual"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"mac": MAC.lower(), "token": TOKEN, "beaconkey": KEY}
@@ -87,13 +94,21 @@ async def test_manual_flow_and_beacons(hass: HomeAssistant, ble_callbacks) -> No
     sensors = {s.entity_id: s.state for s in hass.states.async_all("sensor")}
     assert "42" in sensors.values()
     assert "77" in sensors.values()
-    low = [s for s in hass.states.async_all("binary_sensor") if "tablet" in s.entity_id or "pastilla" in s.entity_id]
+    low = [
+        s
+        for s in hass.states.async_all("binary_sensor")
+        if "tablet" in s.entity_id or "pastilla" in s.entity_id
+    ]
     assert low and low[0].state == "off"
 
     ble_callbacks[0](service_info(frame(bytes.fromhex("051002") + bytes([0, 5]))), None)
     await hass.async_block_till_done()
     assert hass.states.get(switch[0].entity_id).state == "off"
-    low = [s for s in hass.states.async_all("binary_sensor") if s.attributes.get("device_class") == "problem"]
+    low = [
+        s
+        for s in hass.states.async_all("binary_sensor")
+        if s.attributes.get("device_class") == "problem"
+    ]
     assert low[0].state == "on"
 
     # No BLE command configured and no cloud -> clear error
@@ -175,7 +190,13 @@ def _mock_cloud():
     cloud.credentials = XiaomiCredentials.from_dict(CREDS)
     cloud.get_devices = AsyncMock(
         return_value=[
-            {"did": "blt.3.abc", "model": "zimi.mosq.v1", "mac": MAC, "token": TOKEN, "name": "Repelente"},
+            {
+                "did": "blt.3.abc",
+                "model": "zimi.mosq.v1",
+                "mac": MAC,
+                "token": TOKEN,
+                "name": "Repelente",
+            },
             {"did": "123", "model": "yeelink.light.x", "mac": "00:11:22:33:44:55"},
         ]
     )
@@ -195,17 +216,26 @@ async def test_cloud_flow_with_verification(hass: HomeAssistant, ble_callbacks) 
         patch("custom_components.xiaomi_mosquito.config_flow.XiaomiCloud", return_value=cloud),
         patch("custom_components.xiaomi_mosquito.coordinator.XiaomiCloud", return_value=cloud),
     ):
-        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "cloud"})
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"cloud_username": "u@x.com", "cloud_password": "p", "cloud_region": "de"}
+            result["flow_id"], {"next_step_id": "cloud"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {"cloud_username": "u@x.com", "cloud_password": "p", "cloud_region": "de"},
         )
         assert result["step_id"] == "verify"
         assert result["description_placeholders"]["target"] == "l***@gmail.com"
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": "123456"})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"code": "123456"}
+        )
         auth.submit_verification.assert_awaited_with("123456")
         assert result["step_id"] == "select"
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"did": "blt.3.abc"})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"did": "blt.3.abc"}
+        )
         assert result["type"] is FlowResultType.CREATE_ENTRY
         data = result["data"]
         assert data["token"] == TOKEN and data["beaconkey"] == KEY
@@ -217,7 +247,9 @@ async def test_cloud_flow_with_verification(hass: HomeAssistant, ble_callbacks) 
         assert switch.state == "on"
         assert switch.attributes["source"] == "cloud"
         # auto mode: BLE command not configured -> falls back to the cloud
-        await hass.services.async_call("switch", "turn_off", {"entity_id": switch.entity_id}, blocking=True)
+        await hass.services.async_call(
+            "switch", "turn_off", {"entity_id": switch.entity_id}, blocking=True
+        )
         cloud.set_prop.assert_awaited_with("blt.3.abc", 4, 1, False)
         assert hass.states.get(switch.entity_id).state == "off"
 
@@ -231,8 +263,12 @@ async def test_reauth(hass: HomeAssistant, ble_callbacks) -> None:
         domain=DOMAIN,
         unique_id=MAC,
         data={
-            "mac": MAC, "did": "blt.3.abc", "token": TOKEN, "beaconkey": KEY,
-            "cloud_username": "u@x.com", "cloud_region": "de",
+            "mac": MAC,
+            "did": "blt.3.abc",
+            "token": TOKEN,
+            "beaconkey": KEY,
+            "cloud_username": "u@x.com",
+            "cloud_region": "de",
             "credentials": {**CREDS, "service_token": "OLD"},
         },
     )
@@ -247,7 +283,9 @@ async def test_reauth(hass: HomeAssistant, ble_callbacks) -> None:
             DOMAIN, context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id}, data=entry.data
         )
         assert result["step_id"] == "reauth_confirm"
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"cloud_password": "p"})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"cloud_password": "p"}
+        )
         assert result["type"] is FlowResultType.ABORT
         assert result["reason"] == "reauth_successful"
         await hass.async_block_till_done()
@@ -264,8 +302,13 @@ async def test_expired_session_starts_reauth(hass: HomeAssistant, ble_callbacks)
         domain=DOMAIN,
         unique_id=MAC,
         data={
-            "mac": MAC, "did": "blt.3.abc", "token": TOKEN, "beaconkey": KEY,
-            "cloud_username": "u@x.com", "cloud_region": "de", "credentials": CREDS,
+            "mac": MAC,
+            "did": "blt.3.abc",
+            "token": TOKEN,
+            "beaconkey": KEY,
+            "cloud_username": "u@x.com",
+            "cloud_region": "de",
+            "credentials": CREDS,
         },
     )
     entry.add_to_hass(hass)

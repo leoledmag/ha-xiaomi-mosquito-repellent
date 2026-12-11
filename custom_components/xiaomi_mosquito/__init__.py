@@ -6,12 +6,12 @@ import json
 import logging
 
 import voluptuous as vol
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 
 from .const import (
     DOMAIN,
@@ -86,12 +86,18 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         await coordinator.async_cloud_refresh()
 
     hass.services.async_register(
-        DOMAIN, SERVICE_BLE_DISCOVER, ble_discover, SCHEMA_DEVICE,
+        DOMAIN,
+        SERVICE_BLE_DISCOVER,
+        ble_discover,
+        SCHEMA_DEVICE,
         supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(DOMAIN, SERVICE_BLE_WRITE, ble_write, SCHEMA_WRITE)
     hass.services.async_register(
-        DOMAIN, SERVICE_FETCH_PLUGIN, fetch_plugin, SCHEMA_DEVICE,
+        DOMAIN,
+        SERVICE_FETCH_PLUGIN,
+        fetch_plugin,
+        SCHEMA_DEVICE,
         supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(DOMAIN, SERVICE_CLOUD_REFRESH, cloud_refresh, SCHEMA_DEVICE)

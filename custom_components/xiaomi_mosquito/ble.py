@@ -22,9 +22,10 @@ token and unbind the device from the Xiaomi account.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
-import logging
 from typing import Any, Protocol
 
 from .const import (
@@ -116,10 +117,8 @@ async def legacy_login(client: GattClient, token: bytes) -> LegacySession:
                 "The device rejected the token (is it still bound to this Xiaomi account?)"
             )
     finally:
-        try:
+        with contextlib.suppress(Exception):  # best effort
             await client.stop_notify(CHAR_AUTH)
-        except Exception:  # noqa: BLE001 - best effort
-            pass
 
     firmware: str | None = None
     try:

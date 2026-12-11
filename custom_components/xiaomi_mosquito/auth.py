@@ -31,12 +31,12 @@ from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 import aiohttp
 
 from .exceptions import (
-    XiaomiCloudAuthError as XiaomiAuthError,
     XiaomiCaptchaRequired,
     XiaomiCloudError,
     XiaomiConnectionError,
     XiaomiVerificationRequired,
 )
+from .exceptions import XiaomiCloudAuthError as XiaomiAuthError
 
 _LOGGER = logging.getLogger(__name__)
 

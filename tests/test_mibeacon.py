@@ -2,6 +2,7 @@
 
 import pytest
 from Cryptodome.Cipher import AES
+
 from wx08zm.crypto import normalize_beaconkey
 from wx08zm.mibeacon import MiBeaconKeyError, is_wx08zm, parse_mibeacon
 
@@ -53,7 +54,13 @@ def test_missing_key():
 
 def test_unencrypted():
     frctrl = (2 << 12) | (1 << 6)
-    frame = frctrl.to_bytes(2, "little") + (0x040A).to_bytes(2, "little") + b"\x01" + bytes.fromhex("05100200") + b"\x55"
+    frame = (
+        frctrl.to_bytes(2, "little")
+        + (0x040A).to_bytes(2, "little")
+        + b"\x01"
+        + bytes.fromhex("05100200")
+        + b"\x55"
+    )
     beacon = parse_mibeacon(frame, MAC, None)
     assert beacon.power is False
     assert beacon.tablet == 0x55

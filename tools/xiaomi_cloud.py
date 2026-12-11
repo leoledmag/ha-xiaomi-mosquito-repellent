@@ -18,11 +18,10 @@ import argparse
 import asyncio
 import getpass
 import json
-from pathlib import Path
 import zipfile
+from pathlib import Path
 
 import aiohttp
-
 from _loader import load
 
 wx = load()
@@ -49,12 +48,18 @@ async def interactive_login(session: aiohttp.ClientSession, user: str, password:
 
 
 async def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--user", help="Xiaomi account (email/phone/id)")
     parser.add_argument("--region", default="de", choices=["cn", "de", "us", "ru", "sg", "i2"])
-    parser.add_argument("--plugin", action="store_true", help="download and analyze the Mi Home plugin")
+    parser.add_argument(
+        "--plugin", action="store_true", help="download and analyze the Mi Home plugin"
+    )
     parser.add_argument("--out", default="wx08zm_plugin", help="output folder for --plugin")
-    parser.add_argument("--get", action="store_true", help="read power/tablet/battery from the cloud")
+    parser.add_argument(
+        "--get", action="store_true", help="read power/tablet/battery from the cloud"
+    )
     parser.add_argument("--set", choices=["on", "off"], help="write power through the cloud/hub")
     args = parser.parse_args()
 
@@ -63,7 +68,9 @@ async def main() -> None:
     async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as session:
         creds = await interactive_login(session, user, password)
         cloud = cloud_mod.XiaomiCloud(session, creds, args.region)
-        devices = [d for d in await cloud.get_devices() if str(d.get("model", "")).startswith("zimi.mosq")]
+        devices = [
+            d for d in await cloud.get_devices() if str(d.get("model", "")).startswith("zimi.mosq")
+        ]
         if not devices:
             print("No zimi.mosq.* device in this account/region")
         for dev in devices:
@@ -72,11 +79,22 @@ async def main() -> None:
                 key = await cloud.get_beaconkey(did)
             except exc.XiaomiCloudError as err:
                 key = f"<error {err}>"
-            print(json.dumps(
-                {"name": dev.get("name"), "model": dev.get("model"), "did": did, "mac": dev.get("mac"),
-                 "token": dev.get("token"), "beaconkey": key, "online": dev.get("isOnline"),
-                 "parent_id": dev.get("parent_id")},
-                indent=2, ensure_ascii=False))
+            print(
+                json.dumps(
+                    {
+                        "name": dev.get("name"),
+                        "model": dev.get("model"),
+                        "did": did,
+                        "mac": dev.get("mac"),
+                        "token": dev.get("token"),
+                        "beaconkey": key,
+                        "online": dev.get("isOnline"),
+                        "parent_id": dev.get("parent_id"),
+                    },
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
             if args.get:
                 print(await cloud.get_props(did, [(4, 1), (2, 1), (3, 1)]))
             if args.set:

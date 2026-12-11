@@ -61,8 +61,9 @@ import re  # noqa: E402
 from unittest.mock import patch  # noqa: E402
 
 import aiohttp  # noqa: E402
-from aioresponses import aioresponses  # noqa: E402
 import pytest  # noqa: E402
+from aioresponses import aioresponses  # noqa: E402
+
 from wx08zm.auth import XiaomiCredentials  # noqa: E402
 from wx08zm.cloud import XiaomiCloud  # noqa: E402
 from wx08zm.exceptions import XiaomiCloudAuthError  # noqa: E402
@@ -91,7 +92,8 @@ async def test_request_renews_expired_session():
             m.post(API, status=401)
             m.get(
                 SERVICE_LOGIN,
-                body="&&&START&&&" + json.dumps(
+                body="&&&START&&&"
+                + json.dumps(
                     {"code": 0, "ssecurity": SSECURITY, "passToken": "PASS2", "location": STS}
                 ),
             )

@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import Mapping
 import logging
 import re
+from collections.abc import Mapping
 from typing import Any
 
 import aiohttp
 import voluptuous as vol
-
 from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
     async_discovered_service_info,
@@ -39,13 +38,6 @@ from homeassistant.helpers.selector import (
 
 from .auth import XiaomiAuth, XiaomiCredentials, mask
 from .cloud import XiaomiCloud
-from .exceptions import (
-    XiaomiCaptchaRequired,
-    XiaomiCloudAuthError,
-    XiaomiCloudError,
-    XiaomiConnectionError,
-    XiaomiVerificationRequired,
-)
 from .const import (
     CLOUD_REGIONS,
     CONF_BEACONKEY,
@@ -72,6 +64,13 @@ from .const import (
     OPT_TABLET_LOW,
     SERVICE_FE95,
     SUPPORTED_MODELS,
+)
+from .exceptions import (
+    XiaomiCaptchaRequired,
+    XiaomiCloudAuthError,
+    XiaomiCloudError,
+    XiaomiConnectionError,
+    XiaomiVerificationRequired,
 )
 from .mibeacon import is_wx08zm
 
@@ -222,9 +221,13 @@ class WX08ZMConfigFlow(ConfigFlow, domain=DOMAIN):
             )
             if result is not None:
                 return result
-        return self.async_show_form(step_id="cloud", data_schema=self._cloud_schema(), errors=errors)
+        return self.async_show_form(
+            step_id="cloud", data_schema=self._cloud_schema(), errors=errors
+        )
 
-    async def async_step_captcha(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+    async def async_step_captcha(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Xiaomi asks for a captcha."""
         errors: dict[str, str] = {}
         if user_input is not None and self._auth is not None:
@@ -399,7 +402,9 @@ class WX08ZMOptionsFlow(OptionsFlow):
                 user_input[key] = _norm_hex(user_input.get(key))
                 if not HEX_RE.match(user_input[key]) or len(user_input[key]) % 2:
                     errors[key] = "invalid_hex"
-            user_input[OPT_BLE_POWER_CHAR] = (user_input.get(OPT_BLE_POWER_CHAR) or "").strip().lower()
+            user_input[OPT_BLE_POWER_CHAR] = (
+                (user_input.get(OPT_BLE_POWER_CHAR) or "").strip().lower()
+            )
             if not errors:
                 return self.async_create_entry(data=user_input)
 

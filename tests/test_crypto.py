@@ -3,6 +3,7 @@
 import os
 
 from Cryptodome.Cipher import AES
+
 from wx08zm.crypto import aes_ccm_ctr_decrypt, int_le, normalize_beaconkey, rc4
 
 
@@ -34,4 +35,6 @@ def test_ccm_ctr_matches_pycryptodome():
 
 def test_normalize_key():
     key = bytes(range(12))
-    assert normalize_beaconkey(key) == bytes(range(6)) + bytes.fromhex("8d3d3c97") + bytes(range(6, 12))
+    assert normalize_beaconkey(key) == bytes(range(6)) + bytes.fromhex("8d3d3c97") + bytes(
+        range(6, 12)
+    )

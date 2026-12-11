@@ -29,8 +29,10 @@ class WX08ZMPowerSwitch(WX08ZMEntity, SwitchEntity):
     @property
     def available(self) -> bool:
         """Controllable even before the first state was received."""
-        return super().available or self.coordinator.ble_power_configured or bool(
-            self.coordinator.cloud and self.coordinator.did
+        return (
+            super().available
+            or self.coordinator.ble_power_configured
+            or bool(self.coordinator.cloud and self.coordinator.did)
         )
 
     @property

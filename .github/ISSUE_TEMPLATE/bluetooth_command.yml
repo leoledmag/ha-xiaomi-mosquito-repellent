@@ -1,0 +1,25 @@
+name: Bluetooth power command
+description: Share the plugin / GATT data so the on/off command can be built in.
+labels: [bluetooth]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run the `xiaomi_mosquito.ble_discover` action (and optionally `xiaomi_mosquito.fetch_plugin`
+        + `tools/analyze_plugin.py`). **Remove tokens and beacon keys before posting.**
+  - type: textarea
+    id: gatt
+    attributes:
+      label: ble_discover response
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: plugin
+    attributes:
+      label: analyze_plugin.py output (optional)
+      render: text
+  - type: input
+    id: firmware
+    attributes:
+      label: Device firmware

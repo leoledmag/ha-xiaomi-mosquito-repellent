@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
-from pathlib import Path
 import sys
 import types
+from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "custom_components" / "xiaomi_mosquito"
 

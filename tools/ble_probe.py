@@ -12,12 +12,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from dataclasses import asdict
 import json
-
-from bleak import BleakClient, BleakScanner
+from dataclasses import asdict
 
 from _loader import load
+from bleak import BleakClient, BleakScanner
 
 wx = load()
 
@@ -31,7 +30,9 @@ async def main() -> None:
     parser.add_argument("--write", nargs=2, metavar=("CHAR", "HEX"))
     parser.add_argument("--encrypt", action="store_true")
     parser.add_argument("--listen", type=int, default=0, help="seconds to decode advertisements")
-    parser.add_argument("--notify", type=int, default=5, help="seconds to print notifications after writing")
+    parser.add_argument(
+        "--notify", type=int, default=5, help="seconds to print notifications after writing"
+    )
     args = parser.parse_args()
 
     if args.listen:
@@ -45,7 +46,9 @@ async def main() -> None:
                 return
             try:
                 b = wx.mibeacon.parse_mibeacon(data, device.address, key)
-                print(f"rssi={adv.rssi} power={b.power} tablet={b.tablet} battery={b.battery} raw={data.hex()}")
+                print(
+                    f"rssi={adv.rssi} power={b.power} tablet={b.tablet} battery={b.battery} raw={data.hex()}"
+                )
             except wx.mibeacon.MiBeaconError as err:
                 print("undecoded", data.hex(), err)
 
@@ -67,8 +70,15 @@ async def main() -> None:
                 for ch in svc.characteristics:
                     if "notify" in ch.properties:
                         try:
-                            await client.start_notify(ch, lambda s, d, u=ch.uuid: print("notify", u, bytes(d).hex(),
-                                                      session.decrypt(bytes(d)).hex() if session else ""))
+                            await client.start_notify(
+                                ch,
+                                lambda s, d, u=ch.uuid: print(
+                                    "notify",
+                                    u,
+                                    bytes(d).hex(),
+                                    session.decrypt(bytes(d)).hex() if session else "",
+                                ),
+                            )
                         except Exception:  # noqa: BLE001
                             pass
             await wx.ble.write_payload(client, session, char, bytes.fromhex(payload), args.encrypt)

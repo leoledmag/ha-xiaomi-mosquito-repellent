@@ -1,5 +1,5 @@
 {
-  "name": "Xiaomi Mosquito Repellent",
-  "homeassistant": "2025.1.0",
-  "render_readme": true
+  "name": "Xiaomi Mosquito Repellent (unofficial)",
+  "render_readme": true,
+  "homeassistant": "2025.6.0"
 }

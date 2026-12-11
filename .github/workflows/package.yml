@@ -1,0 +1,23 @@
+name: Integration package
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # The artifact holds custom_components/xiaomi_mosquito, ready to copy into /config.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiaomi_mosquito
+          path: |
+            custom_components/
+            !**/__pycache__/

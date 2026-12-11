@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security advisory
+    url: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/security/advisories/new
+    about: For vulnerabilities use the private advisory, not a public issue.

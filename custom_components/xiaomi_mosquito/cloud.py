@@ -18,12 +18,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import Awaitable, Callable
 import hashlib
 import json
 import logging
 import os
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import aiohttp
@@ -77,9 +77,7 @@ def signed_nonce(ssecurity: str, nonce: str) -> str:
 
 def encrypt_rc4(password: str, payload: str) -> str:
     """Encrypt a parameter (base64 key, RC4-drop1024)."""
-    return base64.b64encode(
-        _rc4_drop1024(base64.b64decode(password), payload.encode())
-    ).decode()
+    return base64.b64encode(_rc4_drop1024(base64.b64decode(password), payload.encode())).decode()
 
 
 def decrypt_rc4(password: str, payload: str | bytes) -> bytes:
@@ -115,7 +113,6 @@ def api_base(region: str) -> str:
     if region == "cn":
         return "https://api.io.mi.com/app"
     return f"https://{region}.api.io.mi.com/app"
-
 
 
 class XiaomiCloud:
@@ -182,7 +179,9 @@ class XiaomiCloud:
             "Cookie": "; ".join(f"{k}={v}" for k, v in cookies.items() if v),
         }
         try:
-            async with self._session.post(url, data=fields, headers=headers, timeout=TIMEOUT) as resp:
+            async with self._session.post(
+                url, data=fields, headers=headers, timeout=TIMEOUT
+            ) as resp:
                 text = await resp.text()
                 status = resp.status
         except (aiohttp.ClientError, TimeoutError) as err:
@@ -230,7 +229,13 @@ class XiaomiCloud:
         try:
             homes = await self.request(
                 "/v2/homeroom/gethome",
-                {"fg": True, "fetch_share": True, "fetch_share_dev": True, "limit": 300, "app_ver": 7},
+                {
+                    "fg": True,
+                    "fetch_share": True,
+                    "fetch_share_dev": True,
+                    "limit": 300,
+                    "app_ver": 7,
+                },
             )
             for home in (homes or {}).get("homelist") or []:
                 res = await self.request(

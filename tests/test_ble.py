@@ -4,6 +4,7 @@ import asyncio
 import os
 
 import pytest
+
 from wx08zm.ble import BleAuthError, legacy_login, write_payload
 from wx08zm.const import (
     CHAR_AUTH,

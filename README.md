@@ -1,6 +1,17 @@
-# Xiaomi Mosquito Repellent for Home Assistant
+<p align="center">
+  <img src="assets/logo.png" alt="Xiaomi Mosquito Repellent (unofficial)" width="480">
+</p>
+
+# Xiaomi Mosquito Repellent for Home Assistant (unofficial)
 
 **English** | [Español](README.es.md)
+
+[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=leoledmag&repository=ha-xiaomi-mosquito-repellent&category=integration)
+[![Validate](https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/actions/workflows/validate.yml/badge.svg)](https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/actions/workflows/validate.yml)
+[![Lint and tests](https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/actions/workflows/tests.yml/badge.svg)](https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/actions/workflows/tests.yml)
+
+> **Unofficial project.** Not affiliated with, authorised or endorsed by Xiaomi.
+> "Xiaomi", "Mijia" and "Mi Home" are trademarks of their owners.
 
 Custom integration (HACS) for the **Mijia Mosquito Repellent Smart Version
 WX08ZM** (`zimi.mosq.v1`, "米家驱蚊器智能版").
@@ -44,7 +55,9 @@ protocol, the encryption and the cloud endpoints come from analysing the APK
 ### HACS
 1. HACS → Integrations → ⋮ → *Custom repositories*.
 2. Add this repository URL as an **Integration**.
-3. Install *Xiaomi Mosquito Repellent* and restart Home Assistant.
+3. Install *Xiaomi Mosquito Repellent (unofficial)* and restart Home Assistant.
+
+Or use the **Open in HACS** button above. Since Home Assistant 2026.11 HACS is the built-in *Marketplace*; the default-store submission is described in [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
 ### Manual
 Copy `custom_components/xiaomi_mosquito` to `/config/custom_components/` and restart.
@@ -130,10 +143,8 @@ python3 tools/ble_probe.py AA:BB:CC:DD:EE:FF --token <token> --dump
 ## Development
 
 ```bash
-pip install pytest pytest-asyncio pycryptodomex aiohttp cryptography aioresponses
-pytest tests                    # protocol (no Home Assistant)
-pip install pytest-homeassistant-custom-component
-pytest tests_ha -o asyncio_mode=auto   # integration inside HA
+pip install -r requirements_test.txt
+pytest -q    # protocol + integration inside Home Assistant
 ```
 
 ## Credits
@@ -143,5 +154,7 @@ pytest tests_ha -o asyncio_mode=auto   # integration inside HA
   itself based on [go2rtc](https://github.com/AlexxIT/go2rtc) (MIT, Alexey Khit)
   and [Xiaomi-cloud-tokens-extractor](https://github.com/PiotrMachowski/Xiaomi-cloud-tokens-extractor)
   (MIT, Piotr Machowski).
+
+Versions follow Home Assistant (**year.month.number**, e.g. `2026.12.0`); see [CHANGELOG.md](CHANGELOG.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 MIT license. Not affiliated with Xiaomi.

@@ -8,9 +8,9 @@ integration options (ble_power_characteristic / *_payload).
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 PATTERNS = [
     re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"),
@@ -22,7 +22,11 @@ PATTERNS = [
 
 
 def main(root: str) -> None:
-    files = [p for p in Path(root).rglob("*") if p.suffix in (".js", ".jsbundle", ".bundle", ".json") or p.name.endswith("bundle")]
+    files = [
+        p
+        for p in Path(root).rglob("*")
+        if p.suffix in (".js", ".jsbundle", ".bundle", ".json") or p.name.endswith("bundle")
+    ]
     if not files:
         print("no JS bundle found under", root)
         return

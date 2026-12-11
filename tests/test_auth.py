@@ -11,23 +11,26 @@ from aioresponses import aioresponses
 
 from wx08zm.auth import XiaomiAuth, mask, parse_login_json
 from wx08zm.exceptions import (
-    XiaomiCloudAuthError as XiaomiAuthError,
     XiaomiCaptchaRequired,
     XiaomiVerificationRequired,
 )
+from wx08zm.exceptions import XiaomiCloudAuthError as XiaomiAuthError
 
 SERVICE_LOGIN = re.compile(r"^https://account\.xiaomi\.com/pass/serviceLogin\?.*$")
 AUTH2 = "https://account.xiaomi.com/pass/serviceLoginAuth2"
 STS = "https://sts.api.io.mi.com/sts?d=abc"
 
+
 def login_body(data: dict) -> str:
     return "&&&START&&&" + json.dumps(data)
+
 
 def mock_step1(m: aioresponses) -> None:
     m.get(
         SERVICE_LOGIN,
         body=login_body({"qs": "%3Fsid", "_sign": "sign", "sid": "xiaomiio", "callback": "cb"}),
     )
+
 
 def mock_sts(m: aioresponses, url: str = STS) -> None:
     m.get(
@@ -39,19 +42,23 @@ def mock_sts(m: aioresponses, url: str = STS) -> None:
         body="ok",
     )
 
+
 @pytest.fixture
 async def session():
     async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as s:
         yield s
 
+
 def test_parse_login_json_prefix() -> None:
     assert parse_login_json('&&&START&&&{"code":0}') == {"code": 0}
     assert parse_login_json('{"code":1}') == {"code": 1}
+
 
 def test_mask() -> None:
     assert mask("1234567890") == "12******90"
     assert mask("123") == "***"
     assert mask(None) == ""
+
 
 async def test_login_success(session) -> None:
     with aioresponses() as m:
@@ -76,6 +83,7 @@ async def test_login_success(session) -> None:
     assert creds.service_token == "SERVICE_TOKEN"
     assert creds.ssecurity == "U1NFQ1VSSVRZMTIzNDU2Nw=="
 
+
 async def test_login_sends_md5_hash_not_password(session) -> None:
     with aioresponses() as m:
         mock_step1(m)
@@ -86,6 +94,7 @@ async def test_login_sends_md5_hash_not_password(session) -> None:
         form = calls[0].kwargs["data"]
         assert "secret" not in json.dumps(form)
         assert form["hash"] == "5EBE2294ECD0E0F08EAB7690D2A6EE69"  # MD5("secret")
+
 
 async def test_login_follows_redirects_and_extension_pragma(session) -> None:
     with aioresponses() as m:
@@ -108,6 +117,7 @@ async def test_login_follows_redirects_and_extension_pragma(session) -> None:
         # passToken llega en una cookie de la primera respuesta
         with pytest.raises(XiaomiAuthError, match="passToken"):
             await XiaomiAuth(session).login("user", "pw")
+
 
 async def test_login_captcha_then_success(session) -> None:
     auth = XiaomiAuth(session)
@@ -139,6 +149,7 @@ async def test_login_captcha_then_success(session) -> None:
         assert posts[-1].kwargs["data"]["captCode"] == "abcd"
         assert "ick=ICK" in posts[-1].kwargs["headers"]["Cookie"]
     assert creds.service_token == "SERVICE_TOKEN"
+
 
 async def test_login_two_step_verification_success(session) -> None:
     auth = XiaomiAuth(session)
@@ -188,6 +199,7 @@ async def test_login_two_step_verification_success(session) -> None:
     assert creds.ssecurity == "SSEC2"
     assert creds.service_token == "ST"
 
+
 async def test_login_with_token(session) -> None:
     with aioresponses() as m:
         m.get(
@@ -199,6 +211,7 @@ async def test_login_with_token(session) -> None:
     assert creds.user_id == "9"
     assert creds.pass_token == "NEWPT"
     assert creds.service_token == "SERVICE_TOKEN"
+
 
 async def test_login_with_token_expired(session) -> None:
     with aioresponses() as m:

@@ -3,18 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
+import zipfile
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
-import json
-import logging
 from pathlib import Path
 from typing import Any
-import zipfile
 
 import aiohttp
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
-
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -26,10 +25,9 @@ from homeassistant.helpers.aiohttp_client import (
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .ble import BleError, LegacySession, dump_gatt, legacy_login, write_payload
 from .auth import XiaomiCredentials, mask
+from .ble import BleError, LegacySession, dump_gatt, legacy_login, write_payload
 from .cloud import XiaomiCloud
-from .exceptions import XiaomiCloudAuthError, XiaomiCloudError
 from .const import (
     CONF_BEACONKEY,
     CONF_CLOUD_REGION,
@@ -59,6 +57,7 @@ from .const import (
     SPEC_POWER,
     SPEC_TABLET,
 )
+from .exceptions import XiaomiCloudAuthError, XiaomiCloudError
 from .mibeacon import MiBeaconError, MiBeaconKeyError, parse_mibeacon
 
 _LOGGER = logging.getLogger(__name__)
@@ -169,7 +168,9 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         """True when a BLE power command is configured."""
         opts = self.options
         return bool(
-            opts.get(OPT_BLE_POWER_CHAR) and opts.get(OPT_BLE_POWER_ON) and opts.get(OPT_BLE_POWER_OFF)
+            opts.get(OPT_BLE_POWER_CHAR)
+            and opts.get(OPT_BLE_POWER_ON)
+            and opts.get(OPT_BLE_POWER_OFF)
         )
 
     # ---------------------------------------------------------------- setup
@@ -288,10 +289,10 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
                 ble_device,
                 f"WX08ZM {self.mac}",
                 max_attempts=3,
-                ble_device_callback=lambda: bluetooth.async_ble_device_from_address(
-                    self.hass, self.mac, connectable=True
-                )
-                or ble_device,
+                ble_device_callback=lambda: (
+                    bluetooth.async_ble_device_from_address(self.hass, self.mac, connectable=True)
+                    or ble_device
+                ),
             )
             try:
                 session: LegacySession | None = None
@@ -412,8 +413,10 @@ def _find_urls(obj: Any) -> list[str]:
     elif isinstance(obj, list):
         for value in obj:
             found.extend(_find_urls(value))
-    elif isinstance(obj, str) and obj.startswith("http") and (
-        "download" in obj or obj.split("?")[0].endswith((".zip", ".mpk", ".apk"))
+    elif (
+        isinstance(obj, str)
+        and obj.startswith("http")
+        and ("download" in obj or obj.split("?")[0].endswith((".zip", ".mpk", ".apk")))
     ):
         found.append(obj)
     return found
