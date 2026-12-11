@@ -3,7 +3,7 @@
     "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "Xiaomi Mosquito Repellent WX08ZM",
+        "title": "Xiaomi Mosquito Repellent",
         "description": "How do you want to get the device keys (BLE token and beacon key)?",
         "menu_options": {
           "cloud": "Xiaomi account (recommended: automatic keys + cloud fallback)",
@@ -172,7 +172,7 @@
     },
     "fetch_plugin": {
       "name": "Download Mi Home plugin",
-      "description": "Downloads the official device plugin to /config/xiaomi_wx08zm/plugin for analysis.",
+      "description": "Downloads the official device plugin to /config/xiaomi_mosquito/plugin for analysis.",
       "fields": {
         "device_id": {
           "name": "Device",

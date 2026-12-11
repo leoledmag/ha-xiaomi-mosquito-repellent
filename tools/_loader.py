@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import types
 
-SRC = Path(__file__).resolve().parents[1] / "custom_components" / "xiaomi_wx08zm"
+SRC = Path(__file__).resolve().parents[1] / "custom_components" / "xiaomi_mosquito"
 
 
 def load() -> types.ModuleType:

@@ -1,4 +1,4 @@
-# Xiaomi Mosquito Repellent WX08ZM para Home Assistant
+# Xiaomi Mosquito Repellent para Home Assistant
 
 [English](README.md) | **Español**
 
@@ -44,10 +44,10 @@ login Bluetooth, el cifrado y los endpoints de la nube salen del análisis del A
 ### HACS
 1. HACS → Integraciones → ⋮ → *Repositorios personalizados*.
 2. Añade la URL de este repositorio como **Integración**.
-3. Instala *Xiaomi Mosquito Repellent WX08ZM* y reinicia Home Assistant.
+3. Instala *Xiaomi Mosquito Repellent* y reinicia Home Assistant.
 
 ### Manual
-Copia `custom_components/xiaomi_wx08zm` en `/config/custom_components/` y reinicia.
+Copia `custom_components/xiaomi_mosquito` en `/config/custom_components/` y reinicia.
 
 ## Configuración
 
@@ -56,7 +56,7 @@ Requisitos: integración **Bluetooth** de HA activa (adaptador local o
 con `active: true` para poder conectar).
 
 El dispositivo aparece solo en *Dispositivos descubiertos*. Si no,
-*Ajustes → Dispositivos y servicios → Añadir integración → Xiaomi Mosquito Repellent WX08ZM*.
+*Ajustes → Dispositivos y servicios → Añadir integración → Xiaomi Mosquito Repellent*.
 
 1. **Cuenta Xiaomi (recomendado)**: usuario, contraseña y servidor (Europa = `de`).
    Si Xiaomi pide verificación, se muestra un enlace: ábrelo, verifica y pulsa
@@ -88,13 +88,13 @@ El dispositivo aparece solo en *Dispositivos descubiertos*. Si no,
 
 Todo se hace desde Home Assistant (Herramientas de desarrollador → Acciones):
 
-1. `xiaomi_wx08zm.fetch_plugin` → descarga el plugin oficial de `zimi.mosq.v1`
-   desde tu cuenta a `/config/xiaomi_wx08zm/plugin/`.
-2. `xiaomi_wx08zm.ble_discover` → conecta (adaptador o proxy), hace login con el
+1. `xiaomi_mosquito.fetch_plugin` → descarga el plugin oficial de `zimi.mosq.v1`
+   desde tu cuenta a `/config/xiaomi_mosquito/plugin/`.
+2. `xiaomi_mosquito.ble_discover` → conecta (adaptador o proxy), hace login con el
    token y devuelve la tabla GATT completa.
 3. Con lo anterior se identifica la característica y los bytes de on/off
-   (`tools/analyze_plugin.py /config/xiaomi_wx08zm/plugin` lo busca
-   automáticamente). Se prueban con `xiaomi_wx08zm.ble_write` y se guardan en
+   (`tools/analyze_plugin.py /config/xiaomi_mosquito/plugin` lo busca
+   automáticamente). Se prueban con `xiaomi_mosquito.ble_write` y se guardan en
    *Opciones*. Si me pasas la salida (o abres un issue), el comando quedará
    predefinido en la integración para todos.
 
@@ -111,10 +111,10 @@ python3 tools/ble_probe.py AA:BB:CC:DD:EE:FF --token <token> --dump
 
 | Acción | Descripción |
 | --- | --- |
-| `xiaomi_wx08zm.ble_discover` | Login BLE + volcado GATT (devuelve respuesta) |
-| `xiaomi_wx08zm.ble_write` | Escritura directa en una característica (hex, opcionalmente cifrada) |
-| `xiaomi_wx08zm.fetch_plugin` | Descarga el plugin oficial de Mi Home |
-| `xiaomi_wx08zm.cloud_refresh` | Lee el estado guardado en la nube |
+| `xiaomi_mosquito.ble_discover` | Login BLE + volcado GATT (devuelve respuesta) |
+| `xiaomi_mosquito.ble_write` | Escritura directa en una característica (hex, opcionalmente cifrada) |
+| `xiaomi_mosquito.fetch_plugin` | Descarga el plugin oficial de Mi Home |
+| `xiaomi_mosquito.cloud_refresh` | Lee el estado guardado en la nube |
 
 ## Notas
 * La integración oficial `xiaomi_ble` de HA también detecta este modelo (con la

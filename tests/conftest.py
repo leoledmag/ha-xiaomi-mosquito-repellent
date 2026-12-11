@@ -8,7 +8,7 @@ import sys
 import types
 
 PKG = "wx08zm"
-SRC = Path(__file__).resolve().parents[1] / "custom_components" / "xiaomi_wx08zm"
+SRC = Path(__file__).resolve().parents[1] / "custom_components" / "xiaomi_mosquito"
 
 if PKG not in sys.modules:
     package = types.ModuleType(PKG)

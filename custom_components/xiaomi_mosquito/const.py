@@ -1,10 +1,10 @@
-"""Constants for the Xiaomi Mosquito Repellent WX08ZM integration."""
+"""Constants for the Xiaomi Mosquito Repellent integration."""
 
 from __future__ import annotations
 
 from typing import Final
 
-DOMAIN: Final = "xiaomi_wx08zm"
+DOMAIN: Final = "xiaomi_mosquito"
 MANUFACTURER: Final = "Xiaomi"
 MODEL_NAME: Final = "Mosquito Repellent Smart Version (WX08ZM)"
 

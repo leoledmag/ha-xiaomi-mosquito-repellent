@@ -1,6 +1,6 @@
 {
-  "domain": "xiaomi_wx08zm",
-  "name": "Xiaomi Mosquito Repellent WX08ZM",
+  "domain": "xiaomi_mosquito",
+  "name": "Xiaomi Mosquito Repellent",
   "bluetooth": [
     {
       "service_data_uuid": "0000fe95-0000-1000-8000-00805f9b34fb",
@@ -10,11 +10,11 @@
   "codeowners": [],
   "config_flow": true,
   "dependencies": ["bluetooth_adapters"],
-  "documentation": "https://github.com/OWNER/ha-xiaomi-wx08zm",
+  "documentation": "https://github.com/OWNER/ha-xiaomi-mosquito-repellent",
   "integration_type": "device",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/OWNER/ha-xiaomi-wx08zm/issues",
-  "loggers": ["custom_components.xiaomi_wx08zm"],
+  "issue_tracker": "https://github.com/OWNER/ha-xiaomi-mosquito-repellent/issues",
+  "loggers": ["custom_components.xiaomi_mosquito"],
   "requirements": [],
   "version": "0.1.0"
 }

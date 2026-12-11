@@ -1,4 +1,4 @@
-"""Xiaomi Mosquito Repellent WX08ZM (zimi.mosq.v1) integration."""
+"""Xiaomi Mosquito Repellent (zimi.mosq.v1) integration."""
 
 from __future__ import annotations
 

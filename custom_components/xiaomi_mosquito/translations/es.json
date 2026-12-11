@@ -3,7 +3,7 @@
     "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "Repelente de mosquitos Xiaomi WX08ZM",
+        "title": "Repelente de mosquitos Xiaomi",
         "description": "¿Cómo quieres obtener las claves del dispositivo (token BLE y beacon key)?",
         "menu_options": {
           "cloud": "Cuenta Xiaomi (recomendado: claves automáticas + respaldo por la nube)",
@@ -172,7 +172,7 @@
     },
     "fetch_plugin": {
       "name": "Descargar plugin de Mi Home",
-      "description": "Descarga el plugin oficial del dispositivo en /config/xiaomi_wx08zm/plugin para analizarlo.",
+      "description": "Descarga el plugin oficial del dispositivo en /config/xiaomi_mosquito/plugin para analizarlo.",
       "fields": {
         "device_id": {
           "name": "Dispositivo",

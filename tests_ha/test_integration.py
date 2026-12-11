@@ -11,8 +11,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.xiaomi_wx08zm.const import DOMAIN, OPT_CONTROL_MODE, SERVICE_FE95
-from custom_components.xiaomi_wx08zm.crypto import normalize_beaconkey
+from custom_components.xiaomi_mosquito.const import DOMAIN, OPT_CONTROL_MODE, SERVICE_FE95
+from custom_components.xiaomi_mosquito.crypto import normalize_beaconkey
 
 MAC = "A4:C1:38:11:22:33"
 KEY = "b853075158487ca39a5b5ea9"
@@ -52,7 +52,7 @@ def ble_callbacks():
         patch.object(bluetooth, "async_last_service_info", return_value=None),
         patch.object(bluetooth, "async_ble_device_from_address", return_value=None),
         patch(
-            "custom_components.xiaomi_wx08zm.config_flow.async_discovered_service_info",
+            "custom_components.xiaomi_mosquito.config_flow.async_discovered_service_info",
             return_value=[],
         ),
     ):
@@ -129,14 +129,14 @@ async def test_options_and_ble_command(hass: HomeAssistant, ble_callbacks) -> No
     with (
         patch.object(bluetooth, "async_ble_device_from_address", return_value=MagicMock()),
         patch(
-            "custom_components.xiaomi_wx08zm.coordinator.establish_connection",
+            "custom_components.xiaomi_mosquito.coordinator.establish_connection",
             AsyncMock(return_value=fake_client),
         ),
         patch(
-            "custom_components.xiaomi_wx08zm.coordinator.legacy_login",
+            "custom_components.xiaomi_mosquito.coordinator.legacy_login",
             AsyncMock(return_value=MagicMock(firmware="1.0.0")),
         ),
-        patch("custom_components.xiaomi_wx08zm.coordinator.write_payload", AsyncMock()) as wp,
+        patch("custom_components.xiaomi_mosquito.coordinator.write_payload", AsyncMock()) as wp,
     ):
         switch = hass.states.async_all("switch")[0].entity_id
         await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
@@ -158,7 +158,7 @@ async def test_cloud_flow(hass: HomeAssistant, ble_callbacks) -> None:
         ]
     )
     cloud.get_beaconkey = AsyncMock(return_value=KEY)
-    with patch("custom_components.xiaomi_wx08zm.config_flow.XiaomiCloud", return_value=cloud):
+    with patch("custom_components.xiaomi_mosquito.config_flow.XiaomiCloud", return_value=cloud):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "cloud"})
         result = await hass.config_entries.flow.async_configure(
@@ -166,7 +166,7 @@ async def test_cloud_flow(hass: HomeAssistant, ble_callbacks) -> None:
         )
         assert result["step_id"] == "select"
         with patch(
-            "custom_components.xiaomi_wx08zm.coordinator.XiaomiCloud"
+            "custom_components.xiaomi_mosquito.coordinator.XiaomiCloud"
         ) as coord_cloud:
             coord_cloud.return_value.get_props = AsyncMock(return_value={(4, 1): True, (2, 1): 80, (3, 1): 90})
             coord_cloud.return_value.is_device_online = AsyncMock(return_value=True)

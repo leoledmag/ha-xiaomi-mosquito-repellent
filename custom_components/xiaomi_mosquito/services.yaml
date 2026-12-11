@@ -4,14 +4,14 @@ ble_discover:
       required: true
       selector:
         device:
-          integration: xiaomi_wx08zm
+          integration: xiaomi_mosquito
 ble_write:
   fields:
     device_id:
       required: true
       selector:
         device:
-          integration: xiaomi_wx08zm
+          integration: xiaomi_mosquito
     characteristic:
       required: true
       example: "00000013-0000-1000-8000-00805f9b34fb"
@@ -36,11 +36,11 @@ fetch_plugin:
       required: true
       selector:
         device:
-          integration: xiaomi_wx08zm
+          integration: xiaomi_mosquito
 cloud_refresh:
   fields:
     device_id:
       required: true
       selector:
         device:
-          integration: xiaomi_wx08zm
+          integration: xiaomi_mosquito

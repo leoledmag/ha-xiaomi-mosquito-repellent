@@ -1,4 +1,4 @@
-"""Config flow for the Xiaomi Mosquito Repellent WX08ZM."""
+"""Config flow for the Xiaomi Mosquito Repellent."""
 
 from __future__ import annotations
 
