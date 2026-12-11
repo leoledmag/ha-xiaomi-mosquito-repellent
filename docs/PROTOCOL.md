@@ -53,9 +53,27 @@ The token is `Device.getToken()` from the cloud device list
 The **registration** flow (`_m_j.zi2`, `0xDE85CA90`, mixA/mixB) creates a new
 token and is never used.
 
+## Zimi service (Mi Home plugin)
+
+From the React-Native plugin of `zimi.mosq.v1` (plugin 1000054, version 155,
+`main.bundle`). Service `0000fe01-0000-1000-8000-00805f9b34fb`; the
+characteristics reuse the 16 bit ids of the Xiaomi service, so `0x0001` exists
+twice and must be looked up per service. The plugin connects with the legacy
+login above and then reads/writes **plain** bytes:
+
+| Char | Content | Access |
+| --- | --- | --- |
+| `0x0001` | `[status, delay_lo, delay_hi]`; status 0 = off, 1 = on (3 also shown as on) | read, write, notify |
+| `0x0002` | `[battery %, tablet %, motor]` | read, notify |
+| `0x0003`/`0x0004`/`0x0006` | timers (id, content, valid indexes) | |
+| `0x0005` | Unix time, 4 bytes LE | write |
+
+On/off (`onOpen2Close`): write `[1 or 0] + delay (LE16)` to `0x0001`, keeping the
+delay read from the device. OTA uses service `00010203-0405-0607-0809-0a0b0c0d1912`.
+
 ## Cloud
 
 * `/home/device_list` → `did`, `mac`, `token`
 * `/v2/device/blt_get_beaconkey {"did","pdid":1}` → `beaconkey`
-* `/miotspec/prop/get|set` → state / commands through a hub
+* `/miotspec/prop/get` → state; `/miotspec/prop/set` of `on` is rejected with `-704030023`
 * `/v2/plugin/fetch_plugin` → device RN plugin (contains the GATT on/off command)

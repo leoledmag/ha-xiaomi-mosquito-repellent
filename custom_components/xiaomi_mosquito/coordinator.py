@@ -26,7 +26,16 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .auth import XiaomiCredentials, mask
-from .ble import BleError, LegacySession, dump_gatt, legacy_login, write_payload
+from .ble import (
+    BleError,
+    LegacySession,
+    ZimiStatus,
+    dump_gatt,
+    legacy_login,
+    read_status,
+    set_power,
+    write_payload,
+)
 from .cloud import XiaomiCloud
 from .const import (
     CONF_BEACONKEY,
@@ -164,14 +173,19 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         )
 
     @property
-    def ble_power_configured(self) -> bool:
-        """True when a BLE power command is configured."""
+    def ble_custom_command(self) -> bool:
+        """True when the user configured a custom BLE power command in the options."""
         opts = self.options
         return bool(
             opts.get(OPT_BLE_POWER_CHAR)
             and opts.get(OPT_BLE_POWER_ON)
             and opts.get(OPT_BLE_POWER_OFF)
         )
+
+    @property
+    def ble_power_configured(self) -> bool:
+        """True when the repellent can be switched by Bluetooth (needs the BLE token)."""
+        return bool(self.token) or self.ble_custom_command
 
     # ---------------------------------------------------------------- setup
     async def async_start(self) -> None:
@@ -321,12 +335,19 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         return self.state.gatt
 
     async def async_ble_write(
-        self, characteristic: str, payload: bytes, encrypt: bool, login: bool = True
+        self,
+        characteristic: str,
+        payload: bytes,
+        encrypt: bool,
+        login: bool = True,
+        service: str | None = None,
     ) -> None:
         """Write raw bytes to a characteristic (advanced/testing)."""
         try:
             async with self.ble_session(login=login or encrypt) as (client, session):
-                await write_payload(client, session, characteristic, payload, encrypt)
+                await write_payload(
+                    client, session, characteristic, payload, encrypt, service=service
+                )
         except Exception as err:
             raise HomeAssistantError(f"Bluetooth write failed: {err}") from err
 
@@ -339,25 +360,32 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         if mode in (CONTROL_AUTO, CONTROL_BLE):
             if self.ble_power_configured:
                 opts = self.options
-                payload = _hex(opts[OPT_BLE_POWER_ON] if on else opts[OPT_BLE_POWER_OFF]) or b""
                 try:
                     async with self.ble_session() as (client, session):
-                        await write_payload(
-                            client,
-                            session,
-                            opts[OPT_BLE_POWER_CHAR],
-                            payload,
-                            bool(opts.get(OPT_BLE_ENCRYPT, True)),
-                        )
-                    self._set_optimistic(on)
+                        if self.ble_custom_command:
+                            payload = (
+                                _hex(opts[OPT_BLE_POWER_ON] if on else opts[OPT_BLE_POWER_OFF])
+                                or b""
+                            )
+                            await write_payload(
+                                client,
+                                session,
+                                opts[OPT_BLE_POWER_CHAR],
+                                payload,
+                                bool(opts.get(OPT_BLE_ENCRYPT, True)),
+                            )
+                            self._set_optimistic(on)
+                            return
+                        status = await set_power(client, on)
+                    self._apply_zimi_status(status)
+                    if status.power is not None and status.power != on:
+                        raise BleError("the device did not change state")
                     return
                 except Exception as err:  # noqa: BLE001
                     errors.append(f"Bluetooth: {err}")
                     _LOGGER.warning("%s: Bluetooth power command failed: %s", self.mac, err)
             else:
-                errors.append(
-                    "Bluetooth: no power command configured yet (see README, 'Bluetooth control')"
-                )
+                errors.append("Bluetooth: no BLE token configured")
             if mode == CONTROL_BLE:
                 raise HomeAssistantError("; ".join(errors))
 
@@ -376,6 +404,31 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         self.state.last_error = "; ".join(errors)
         self.async_update_listeners()
         raise HomeAssistantError(self.state.last_error)
+
+    @callback
+    def _apply_zimi_status(self, status: ZimiStatus) -> None:
+        """Store the state read over a GATT connection."""
+        if status.power is not None:
+            self.state.power = status.power
+        if status.tablet is not None:
+            self.state.tablet = status.tablet
+        if status.battery is not None:
+            self.state.battery = status.battery
+        # read back over Bluetooth: as good as an advertisement
+        self.state.last_ble = dt_util.utcnow()
+        self.state.source = SOURCE_BLE
+        self.state.last_error = None
+        self.async_update_listeners()
+
+    async def async_ble_read(self) -> ZimiStatus:
+        """Connect, log in and read power/battery/tablet."""
+        try:
+            async with self.ble_session() as (client, _session):
+                status = await read_status(client)
+        except Exception as err:
+            raise HomeAssistantError(f"Bluetooth read failed: {err}") from err
+        self._apply_zimi_status(status)
+        return status
 
     @callback
     def _set_optimistic(self, on: bool) -> None:

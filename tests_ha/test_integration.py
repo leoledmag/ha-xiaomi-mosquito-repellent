@@ -111,8 +111,8 @@ async def test_manual_flow_and_beacons(hass: HomeAssistant, ble_callbacks) -> No
     ]
     assert low[0].state == "on"
 
-    # No BLE command configured and no cloud -> clear error
-    with pytest.raises(HomeAssistantError, match="no power command configured"):
+    # Device out of Bluetooth range and no cloud -> clear error
+    with pytest.raises(HomeAssistantError, match="not in range"):
         await hass.services.async_call(
             "switch", "turn_on", {"entity_id": switch[0].entity_id}, blocking=True
         )
@@ -158,6 +158,38 @@ async def test_options_and_ble_command(hass: HomeAssistant, ble_callbacks) -> No
     assert wp.await_args.args[2] == "0000aaaa-0000-1000-8000-00805f9b34fb"
     assert wp.await_args.args[3] == b"\x01"
     assert hass.states.get(switch).state == "on"
+
+
+async def test_native_ble_power(hass: HomeAssistant, ble_callbacks) -> None:
+    """Without options the Zimi command of the Mi Home plugin is used."""
+    from custom_components.xiaomi_mosquito.ble import ZimiStatus
+
+    entry = await _manual_entry(hass)
+    coordinator = entry.runtime_data
+    assert coordinator.ble_power_configured and not coordinator.ble_custom_command
+    fake_client = MagicMock()
+    fake_client.disconnect = AsyncMock()
+    with (
+        patch.object(bluetooth, "async_ble_device_from_address", return_value=MagicMock()),
+        patch(
+            "custom_components.xiaomi_mosquito.coordinator.establish_connection",
+            AsyncMock(return_value=fake_client),
+        ),
+        patch(
+            "custom_components.xiaomi_mosquito.coordinator.legacy_login",
+            AsyncMock(return_value=MagicMock(firmware="1.0.0")),
+        ),
+        patch(
+            "custom_components.xiaomi_mosquito.coordinator.set_power",
+            AsyncMock(return_value=ZimiStatus(power=True, tablet=37, battery=97)),
+        ) as sp,
+    ):
+        switch = hass.states.async_all("switch")[0].entity_id
+        await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    assert sp.await_args.args[1] is True
+    assert hass.states.get(switch).state == "on"
+    assert "37" in {s.state for s in hass.states.async_all("sensor")}
+    fake_client.disconnect.assert_awaited()
 
 
 CREDS = {

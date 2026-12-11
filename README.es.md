@@ -32,23 +32,21 @@ login Bluetooth, el cifrado y los endpoints de la nube salen del análisis del A
 | Claves automáticas (token BLE + beacon key) | Login en la cuenta Xiaomi | ✅ |
 | Estado desde la nube / hub Xiaomi cuando no hay BLE | `miotspec/prop/get` | ✅ |
 | Login Bluetooth con el token (como Mi Home) | Mi BLE *legacy auth* (RC4) | ✅ |
-| Encender/apagar por Bluetooth | Escritura GATT tras el login | ⚠️ ver abajo |
-| Encender/apagar por nube/hub | `miotspec/prop/set` (Xiaomi lo reenvía al hub) | ⚠️ ver abajo |
+| Encender/apagar por Bluetooth | Servicio Zimi `0xFE01`, característica `0x0001` (del plugin de Mi Home) | ✅ |
+| Leer el estado por Bluetooth a demanda | Características `0x0001` y `0x0002` | ✅ |
+| Encender/apagar por nube/hub | `miotspec/prop/set` | ❌ Xiaomi lo rechaza (ver abajo) |
 
 ### Limitaciones reales (importante)
 
 * **Nube / hub:** en la especificación MIoT oficial de `zimi.mosq.v1` la propiedad
   `on` (siid 4, piid 1) es **solo lectura/notificación**, y la configuración del
-  producto en Mi Home tiene `bt_gateway: 0`. Es decir, Xiaomi **no** permite
-  apagarlo a través de un hub. La integración lo intenta igualmente (modo
-  `auto`/`cloud`) y, si Xiaomi lo rechaza, verás el error exacto. Lo que sí da el
-  hub es el **estado** (que la integración lee cuando no oye el Bluetooth).
-* **Bluetooth:** la autenticación (login con token) está implementada y probada
-  contra la lógica del APK. El **comando concreto** de encendido/apagado no está
-  en el APK: vive en el plugin React‑Native del dispositivo, que Mi Home descarga
-  de Xiaomi la primera vez que abres el dispositivo. Por eso el comando es
-  **configurable en Opciones** y la integración incluye herramientas para
-  obtenerlo automáticamente desde tu cuenta (ver "Control por Bluetooth").
+  producto en Mi Home tiene `bt_gateway: 0`. Xiaomi rechaza la orden (error
+  `-704030023`), así que **encender/apagar necesita Bluetooth** (adaptador del
+  sistema o un proxy ESPHome al alcance). La nube/hub sigue dando el **estado**
+  cuando no se oye el Bluetooth.
+* **Bluetooth:** el aparato solo anuncia el encendido y la pastilla cuando
+  cambian. Si aún no se conocen, la integración los pide a la nube, y el botón
+  *Leer por Bluetooth* los lee directamente.
 
 ## Instalación
 
@@ -108,21 +106,19 @@ El dispositivo aparece solo en *Dispositivos descubiertos*. Si no,
 * `binary_sensor` – cambiar pastilla, Bluetooth al alcance.
 * `button` – actualizar desde la nube, descubrimiento GATT (deshabilitado por defecto).
 
-## Control por Bluetooth: obtener el comando
+## Control por Bluetooth
 
-Todo se hace desde Home Assistant (Herramientas de desarrollador → Acciones):
+El comando de encendido/apagado sale del plugin oficial de Mi Home para
+`zimi.mosq.v1` (plugin 1000054, versión 155) y viene incluido: no hay que
+configurar nada. Home Assistant se conecta (adaptador o proxy ESPHome, que debe
+admitir conexiones activas), inicia sesión con el token BLE como Mi Home, escribe
+el comando y vuelve a leer el estado. Detalles en
+[docs/PROTOCOL.es.md](docs/PROTOCOL.es.md).
 
-1. `xiaomi_mosquito.fetch_plugin` → descarga el plugin oficial de `zimi.mosq.v1`
-   desde tu cuenta a `/config/xiaomi_mosquito/plugin/`.
-2. `xiaomi_mosquito.ble_discover` → conecta (adaptador o proxy), hace login con el
-   token y devuelve la tabla GATT completa.
-3. Con lo anterior se identifica la característica y los bytes de on/off
-   (`tools/analyze_plugin.py /config/xiaomi_mosquito/plugin` lo busca
-   automáticamente). Se prueban con `xiaomi_mosquito.ble_write` y se guardan en
-   *Opciones*. Si me pasas la salida (o abres un issue), el comando quedará
-   predefinido en la integración para todos.
+En *Opciones* se puede seguir poniendo una característica y unos bytes propios,
+para otras versiones de firmware; déjalos vacíos para usar el comando incluido.
 
-Desde un PC también puedes usar:
+Herramientas para inspeccionar un aparato:
 
 ```bash
 pip install aiohttp cryptography bleak
@@ -135,8 +131,9 @@ python3 tools/ble_probe.py AA:BB:CC:DD:EE:FF --token <token> --dump
 
 | Acción | Descripción |
 | --- | --- |
+| `xiaomi_mosquito.ble_read` | Lee encendido, pastilla y batería por Bluetooth (devuelve respuesta) |
 | `xiaomi_mosquito.ble_discover` | Login BLE + volcado GATT (devuelve respuesta) |
-| `xiaomi_mosquito.ble_write` | Escritura directa en una característica (hex, opcionalmente cifrada) |
+| `xiaomi_mosquito.ble_write` | Escritura directa en una característica (hex, opcionalmente cifrada; `service` si el UUID se repite) |
 | `xiaomi_mosquito.fetch_plugin` | Descarga el plugin oficial de Mi Home |
 | `xiaomi_mosquito.cloud_refresh` | Lee el estado guardado en la nube |
 

@@ -30,6 +30,17 @@ ble_write:
       default: true
       selector:
         boolean:
+    service:
+      example: "0000fe01-0000-1000-8000-00805f9b34fb"
+      selector:
+        text:
+ble_read:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: xiaomi_mosquito
 fetch_plugin:
   fields:
     device_id:

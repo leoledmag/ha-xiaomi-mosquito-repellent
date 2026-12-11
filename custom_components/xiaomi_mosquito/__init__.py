@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import asdict
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
@@ -16,6 +17,7 @@ from homeassistant.helpers import device_registry as dr
 from .const import (
     DOMAIN,
     SERVICE_BLE_DISCOVER,
+    SERVICE_BLE_READ,
     SERVICE_BLE_WRITE,
     SERVICE_CLOUD_REFRESH,
     SERVICE_FETCH_PLUGIN,
@@ -43,6 +45,7 @@ SCHEMA_WRITE = SCHEMA_DEVICE.extend(
         vol.Required("payload"): cv.string,
         vol.Optional("encrypt", default=False): cv.boolean,
         vol.Optional("login", default=True): cv.boolean,
+        vol.Optional("service"): cv.string,
     }
 )
 
@@ -50,7 +53,9 @@ SCHEMA_WRITE = SCHEMA_DEVICE.extend(
 def _coordinator_from_call(hass: HomeAssistant, call: ServiceCall) -> WX08ZMCoordinator:
     device = dr.async_get(hass).async_get(call.data[ATTR_DEVICE_ID])
     if device:
-        for entry_id in device.config_entries:
+        entry_ids = getattr(device, "config_entry_id", None)
+        entry_ids = [entry_ids] if entry_ids else device.config_entries
+        for entry_id in entry_ids:
             entry = hass.config_entries.async_get_entry(entry_id)
             if entry and entry.domain == DOMAIN and hasattr(entry, "runtime_data"):
                 return entry.runtime_data
@@ -73,8 +78,17 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         except ValueError as err:
             raise ServiceValidationError("payload must be hexadecimal") from err
         await coordinator.async_ble_write(
-            call.data["characteristic"], payload, call.data["encrypt"], call.data["login"]
+            call.data["characteristic"],
+            payload,
+            call.data["encrypt"],
+            call.data["login"],
+            call.data.get("service"),
         )
+
+    async def ble_read(call: ServiceCall) -> ServiceResponse:
+        coordinator = _coordinator_from_call(hass, call)
+        status = await coordinator.async_ble_read()
+        return asdict(status)
 
     async def fetch_plugin(call: ServiceCall) -> ServiceResponse:
         coordinator = _coordinator_from_call(hass, call)
@@ -93,6 +107,13 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(DOMAIN, SERVICE_BLE_WRITE, ble_write, SCHEMA_WRITE)
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_BLE_READ,
+        ble_read,
+        SCHEMA_DEVICE,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(
         DOMAIN,
         SERVICE_FETCH_PLUGIN,

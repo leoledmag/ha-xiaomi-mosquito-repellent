@@ -53,6 +53,25 @@ El token es `Device.getToken()` de la lista de dispositivos de la nube
 El **registro** (`_m_j.zi2`, `0xDE85CA90`, mixA/mixB) genera un token nuevo y
 no se usa nunca.
 
+## Servicio Zimi (plugin de Mi Home)
+
+Del plugin React-Native de `zimi.mosq.v1` (plugin 1000054, versión 155,
+`main.bundle`). Servicio `0000fe01-0000-1000-8000-00805f9b34fb`; sus
+características repiten los ids de 16 bits del servicio de Xiaomi, así que
+`0x0001` existe dos veces y hay que buscarla dentro de su servicio. El plugin se
+conecta con el login legacy de arriba y después lee/escribe bytes **sin cifrar**:
+
+| Caract. | Contenido | Acceso |
+| --- | --- | --- |
+| `0x0001` | `[estado, retardo_lo, retardo_hi]`; estado 0 = apagado, 1 = encendido (3 también se muestra como encendido) | lectura, escritura, notificación |
+| `0x0002` | `[batería %, pastilla %, motor]` | lectura, notificación |
+| `0x0003`/`0x0004`/`0x0006` | temporizadores (id, contenido, índices válidos) | |
+| `0x0005` | hora Unix, 4 bytes LE | escritura |
+
+Encender/apagar (`onOpen2Close`): escribir `[1 o 0] + retardo (LE16)` en `0x0001`,
+manteniendo el retardo leído del aparato. La OTA usa el servicio
+`00010203-0405-0607-0809-0a0b0c0d1912`.
+
 ## Nube
 
 * `/home/device_list` → `did`, `mac`, `token`

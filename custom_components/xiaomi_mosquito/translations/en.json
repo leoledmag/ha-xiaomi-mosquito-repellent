@@ -168,6 +168,9 @@
       },
       "cloud_refresh": {
         "name": "Refresh from cloud"
+      },
+      "ble_read": {
+        "name": "Read by Bluetooth"
       }
     }
   },
@@ -205,6 +208,10 @@
         "login": {
           "name": "Login",
           "description": "Run the Mi legacy login first"
+        },
+        "service": {
+          "name": "Service",
+          "description": "Service UUID that holds the characteristic (needed when the UUID is repeated, e.g. 0000fe01-…)"
         }
       }
     },
@@ -221,6 +228,16 @@
     "cloud_refresh": {
       "name": "Refresh from cloud",
       "description": "Reads the state stored in the Xiaomi cloud.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        }
+      }
+    },
+    "ble_read": {
+      "name": "Read by Bluetooth",
+      "description": "Connects to the repellent, logs in and reads power, tablet and battery.",
       "fields": {
         "device_id": {
           "name": "Device",

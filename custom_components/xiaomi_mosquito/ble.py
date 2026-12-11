@@ -32,9 +32,14 @@ from .const import (
     CHAR_AUTH,
     CHAR_AUTH_INIT,
     CHAR_FIRMWARE,
+    CHAR_ZIMI_LEFT,
+    CHAR_ZIMI_POWER,
     LEGACY_LOGIN_CONFIRM,
     LEGACY_LOGIN_EXPECTED,
     LEGACY_LOGIN_START,
+    POWER_ON_VALUES,
+    SERVICE_FE95,
+    SERVICE_ZIMI,
 )
 from .crypto import int_le, rc4
 
@@ -62,6 +67,25 @@ class GattClient(Protocol):
     async def read_gatt_char(self, char: Any) -> bytearray: ...
 
 
+def find_char(client: Any, service_uuid: str, char_uuid: str) -> Any:
+    """Return a characteristic looked up inside one service.
+
+    The WX08ZM has characteristic 0x0001 both in the Xiaomi service (0xFE95)
+    and in the Zimi service (0xFE01), so a bare UUID is ambiguous for bleak.
+    Clients without a service table (tests) get the UUID back.
+    """
+    services = getattr(client, "services", None)
+    if services is None or not hasattr(services, "get_service"):
+        return char_uuid
+    service = services.get_service(service_uuid)
+    if service is None:
+        raise BleError(f"Service {service_uuid} not found")
+    char = service.get_characteristic(char_uuid)
+    if char is None:
+        raise BleError(f"Characteristic {char_uuid} not found in {service_uuid}")
+    return char
+
+
 @dataclass
 class LegacySession:
     """State of an authenticated legacy session."""
@@ -84,14 +108,16 @@ async def legacy_login(client: GattClient, token: bytes) -> LegacySession:
     if len(token) != 12:
         raise BleAuthError("The BLE token must be 12 bytes (24 hex characters)")
 
+    char_auth = find_char(client, SERVICE_FE95, CHAR_AUTH)
+    char_init = find_char(client, SERVICE_FE95, CHAR_AUTH_INIT)
     queue: asyncio.Queue[bytes] = asyncio.Queue()
 
     def _on_notify(_sender: Any, data: bytearray) -> None:
         queue.put_nowait(bytes(data))
 
-    await client.start_notify(CHAR_AUTH, _on_notify)
+    await client.start_notify(char_auth, _on_notify)
     try:
-        await client.write_gatt_char(CHAR_AUTH_INIT, int_le(LEGACY_LOGIN_START), True)
+        await client.write_gatt_char(char_init, int_le(LEGACY_LOGIN_START), True)
         try:
             challenge = await asyncio.wait_for(queue.get(), NOTIFY_TIMEOUT)
         except TimeoutError as err:
@@ -106,7 +132,7 @@ async def legacy_login(client: GattClient, token: bytes) -> LegacySession:
         session_key = bytes(session)
 
         await client.write_gatt_char(
-            CHAR_AUTH, rc4(session_key, int_le(LEGACY_LOGIN_CONFIRM)), True
+            char_auth, rc4(session_key, int_le(LEGACY_LOGIN_CONFIRM)), True
         )
         try:
             answer = await asyncio.wait_for(queue.get(), NOTIFY_TIMEOUT)
@@ -118,11 +144,11 @@ async def legacy_login(client: GattClient, token: bytes) -> LegacySession:
             )
     finally:
         with contextlib.suppress(Exception):  # best effort
-            await client.stop_notify(CHAR_AUTH)
+            await client.stop_notify(char_auth)
 
     firmware: str | None = None
     try:
-        raw = await client.read_gatt_char(CHAR_FIRMWARE)
+        raw = await client.read_gatt_char(find_char(client, SERVICE_FE95, CHAR_FIRMWARE))
         firmware = bytes(raw).split(b"\x00")[0].decode("ascii", "ignore") or None
     except Exception:  # noqa: BLE001 - optional characteristic
         firmware = None
@@ -179,11 +205,75 @@ async def write_payload(
     payload: bytes,
     encrypt: bool,
     response: bool = True,
+    service: str | None = None,
 ) -> None:
-    """Write an application payload to a characteristic."""
+    """Write an application payload to a characteristic (optionally of one service)."""
+    char: Any = find_char(client, service, characteristic) if service else characteristic
     data = payload
     if encrypt:
         if session is None:
             raise BleError("Encrypted write requested but there is no session")
         data = session.encrypt(payload)
-    await client.write_gatt_char(characteristic, data, response)
+    await client.write_gatt_char(char, data, response)
+
+
+@dataclass
+class ZimiStatus:
+    """State read from the Zimi service (0xFE01)."""
+
+    power: bool | None = None
+    power_status: int | None = None
+    delay: int = 0
+    battery: int | None = None
+    tablet: int | None = None
+    motor: int | None = None
+
+
+def parse_power(raw: bytes) -> tuple[int, int]:
+    """Characteristic FE01/0001: status byte + delay (little endian 16 bit)."""
+    if not raw:
+        raise BleError("Empty power status")
+    delay = int.from_bytes(raw[1:3], "little") if len(raw) >= 3 else 0
+    return raw[0], delay
+
+
+def build_power(on: bool, delay: int = 0) -> bytes:
+    """Payload the Mi Home plugin writes to FE01/0001 (plain, not encrypted)."""
+    return bytes([1 if on else 0]) + (delay & 0xFFFF).to_bytes(2, "little")
+
+
+async def read_status(client: GattClient) -> ZimiStatus:
+    """Read power and battery/tablet like the Mi Home plugin does."""
+    status = ZimiStatus()
+    raw = bytes(await client.read_gatt_char(find_char(client, SERVICE_ZIMI, CHAR_ZIMI_POWER)))
+    status.power_status, status.delay = parse_power(raw)
+    status.power = status.power_status in POWER_ON_VALUES
+    try:
+        left = bytes(await client.read_gatt_char(find_char(client, SERVICE_ZIMI, CHAR_ZIMI_LEFT)))
+    except Exception as err:  # noqa: BLE001 - optional
+        _LOGGER.debug("Could not read battery/tablet: %s", err)
+    else:
+        if len(left) >= 2:
+            status.battery, status.tablet = left[0], left[1]
+        if len(left) >= 3:
+            status.motor = left[2]
+    return status
+
+
+async def set_power(client: GattClient, on: bool) -> ZimiStatus:
+    """Turn the repellent on/off (needs a logged in session) and read it back."""
+    char = find_char(client, SERVICE_ZIMI, CHAR_ZIMI_POWER)
+    delay = 0
+    try:
+        _, delay = parse_power(bytes(await client.read_gatt_char(char)))
+    except Exception as err:  # noqa: BLE001 - keep the default delay
+        _LOGGER.debug("Could not read the power status before writing: %s", err)
+    payload = build_power(on, delay)
+    props = getattr(char, "properties", None)
+    response = props is None or "write" in props
+    await client.write_gatt_char(char, payload, response)
+    try:
+        return await read_status(client)
+    except Exception as err:  # noqa: BLE001 - the write was accepted
+        _LOGGER.debug("Could not read the status after writing: %s", err)
+        return ZimiStatus(power=on, power_status=payload[0], delay=delay)

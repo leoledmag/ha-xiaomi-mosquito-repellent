@@ -32,23 +32,21 @@ protocol, the encryption and the cloud endpoints come from analysing the APK
 | Automatic keys (BLE token + beacon key) | Xiaomi account login | ✅ |
 | State from the Xiaomi cloud / hub when BLE is out of range | `miotspec/prop/get` | ✅ |
 | Bluetooth login with the token (like Mi Home) | Mi BLE *legacy auth* (RC4) | ✅ |
-| Turn on/off over Bluetooth | GATT write after login | ⚠️ see below |
-| Turn on/off via cloud/hub | `miotspec/prop/set` (Xiaomi forwards it to the hub) | ⚠️ see below |
+| Turn on/off over Bluetooth | Zimi service `0xFE01`, characteristic `0x0001` (from the Mi Home plugin) | ✅ |
+| Read state over Bluetooth on demand | Characteristics `0x0001` and `0x0002` | ✅ |
+| Turn on/off via cloud/hub | `miotspec/prop/set` | ❌ Xiaomi rejects it (see below) |
 
 ### Real limitations (important)
 
 * **Cloud / hub:** in the official MIoT spec of `zimi.mosq.v1` the `on`
   property (siid 4, piid 1) is **read/notify only**, and the product config in
-  Mi Home has `bt_gateway: 0`. Xiaomi therefore does **not** allow switching it
-  through a hub. The integration still tries (modes `auto`/`cloud`) and shows
-  Xiaomi's exact error if it is rejected. What the hub does provide is the
-  **state**, which the integration reads when Bluetooth is silent.
-* **Bluetooth:** authentication (token login) is implemented and tested
-  against the APK logic. The **exact** on/off command is not in the APK: it
-  lives in the device's React‑Native plugin, which Mi Home downloads from Xiaomi
-  the first time you open the device. That is why the command is
-  **configurable in Options**, and the integration ships tools to obtain it
-  automatically from your account (see "Bluetooth control").
+  Mi Home has `bt_gateway: 0`. Xiaomi rejects the command (error
+  `-704030023`), so **switching it on/off needs Bluetooth** (host adapter or an
+  ESPHome proxy within range). The cloud/hub still provides the **state** when
+  Bluetooth is silent.
+* **Bluetooth:** the device advertises the switch state and tablet level only
+  when they change. When they are unknown the integration asks the cloud, and
+  the *Read by Bluetooth* button reads them directly.
 
 ## Installation
 
@@ -108,20 +106,18 @@ The device shows up under *Discovered*. Otherwise:
 * `binary_sensor` – replace tablet, Bluetooth reachable.
 * `button` – refresh from cloud, GATT discovery (disabled by default).
 
-## Bluetooth control: getting the command
+## Bluetooth control
 
-Everything can be done from Home Assistant (Developer tools → Actions):
+The on/off command comes from the official Mi Home plugin of `zimi.mosq.v1`
+(plugin 1000054, version 155) and is built in: nothing has to be configured.
+Home Assistant connects (adapter or ESPHome proxy, which must support active
+connections), logs in with the BLE token like Mi Home, writes the command and
+reads the new state back. Details in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
-1. `xiaomi_mosquito.fetch_plugin` → downloads the official `zimi.mosq.v1` plugin
-   from your account into `/config/xiaomi_mosquito/plugin/`.
-2. `xiaomi_mosquito.ble_discover` → connects (adapter or proxy), logs in with the
-   token and returns the full GATT table.
-3. With that, the characteristic and on/off bytes are identified
-   (`tools/analyze_plugin.py /config/xiaomi_mosquito/plugin` searches for them).
-   Test them with `xiaomi_mosquito.ble_write` and save them in *Options*. Please
-   share the output (open an issue) so the command can be built in for everyone.
+The *Options* still allow a custom characteristic and payloads, for other
+firmware versions; leave them empty to use the built-in command.
 
-From a PC you can also use:
+Tools to inspect a device:
 
 ```bash
 pip install aiohttp cryptography bleak
@@ -134,8 +130,9 @@ python3 tools/ble_probe.py AA:BB:CC:DD:EE:FF --token <token> --dump
 
 | Action | Description |
 | --- | --- |
+| `xiaomi_mosquito.ble_read` | Read power, tablet and battery over Bluetooth (returns a response) |
 | `xiaomi_mosquito.ble_discover` | BLE login + GATT dump (returns a response) |
-| `xiaomi_mosquito.ble_write` | Raw write to a characteristic (hex, optionally encrypted) |
+| `xiaomi_mosquito.ble_write` | Raw write to a characteristic (hex, optionally encrypted; `service` for repeated UUIDs) |
 | `xiaomi_mosquito.fetch_plugin` | Download the official Mi Home plugin |
 | `xiaomi_mosquito.cloud_refresh` | Read the state stored in the cloud |
 

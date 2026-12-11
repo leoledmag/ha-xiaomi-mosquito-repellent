@@ -26,6 +26,15 @@ CHAR_AUTH: Final = ble_uuid16(0x0001)  # token exchange (write + notify)
 CHAR_FIRMWARE: Final = ble_uuid16(0x0004)  # firmware version (read)
 CHAR_AUTH_INIT: Final = ble_uuid16(0x0010)  # auth control point (write)
 
+# Zimi service with the device functions, taken from the Mi Home plugin of
+# zimi.mosq.v1 (plugin 1000054, version 155). Its characteristics reuse the
+# 16 bit ids 0x0001... so they must always be looked up inside this service.
+SERVICE_ZIMI: Final = ble_uuid16(0xFE01)
+CHAR_ZIMI_POWER: Final = ble_uuid16(0x0001)  # [status, delay LE16] read/write/notify
+CHAR_ZIMI_LEFT: Final = ble_uuid16(0x0002)  # [battery %, tablet %, motor] read/notify
+# power status byte: 0 = off, 1 = on; the plugin also treats 3 as on
+POWER_ON_VALUES: Final = (1, 3)
+
 # Legacy ("bt_is_secure": 0) Mi BLE login, taken from the Mi Home 11.10.701 APK
 # (class _m_j.rh2). Integers are written little endian.
 LEGACY_LOGIN_START: Final = 0xCD43BC00
@@ -83,3 +92,4 @@ SERVICE_BLE_DISCOVER: Final = "ble_discover"
 SERVICE_BLE_WRITE: Final = "ble_write"
 SERVICE_FETCH_PLUGIN: Final = "fetch_plugin"
 SERVICE_CLOUD_REFRESH: Final = "cloud_refresh"
+SERVICE_BLE_READ: Final = "ble_read"

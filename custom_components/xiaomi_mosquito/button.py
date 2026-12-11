@@ -20,6 +20,8 @@ async def async_setup_entry(
     """Set up buttons."""
     coordinator = entry.runtime_data
     entities: list[ButtonEntity] = [WX08ZMDiscoverButton(coordinator, "ble_discover")]
+    if coordinator.token:
+        entities.append(WX08ZMBleReadButton(coordinator, "ble_read"))
     if coordinator.cloud:
         entities.append(WX08ZMCloudRefreshButton(coordinator, "cloud_refresh"))
     async_add_entities(entities)
@@ -38,6 +40,21 @@ class WX08ZMCloudRefreshButton(WX08ZMEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Refresh."""
         await self.coordinator.async_cloud_refresh()
+
+
+class WX08ZMBleReadButton(WX08ZMEntity, ButtonEntity):
+    """Connect by Bluetooth and read power, tablet and battery."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def available(self) -> bool:
+        """Always available."""
+        return True
+
+    async def async_press(self) -> None:
+        """Read."""
+        await self.coordinator.async_ble_read()
 
 
 class WX08ZMDiscoverButton(WX08ZMEntity, ButtonEntity):

@@ -168,6 +168,9 @@
       },
       "cloud_refresh": {
         "name": "Actualizar desde la nube"
+      },
+      "ble_read": {
+        "name": "Leer por Bluetooth"
       }
     }
   },
@@ -205,6 +208,10 @@
         "login": {
           "name": "Login",
           "description": "Hacer antes el login legacy de Mi"
+        },
+        "service": {
+          "name": "Servicio",
+          "description": "UUID del servicio que contiene la característica (necesario si el UUID se repite, p. ej. 0000fe01-…)"
         }
       }
     },
@@ -221,6 +228,16 @@
     "cloud_refresh": {
       "name": "Actualizar desde la nube",
       "description": "Lee el estado guardado en la nube de Xiaomi.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        }
+      }
+    },
+    "ble_read": {
+      "name": "Leer por Bluetooth",
+      "description": "Se conecta al repelente, inicia sesión y lee encendido, pastilla y batería.",
       "fields": {
         "device_id": {
           "name": "Dispositivo",
