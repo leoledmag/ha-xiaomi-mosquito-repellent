@@ -7,6 +7,7 @@
         "description": "How do you want to get the device keys (BLE token and beacon key)?",
         "menu_options": {
           "cloud": "Xiaomi account (recommended: automatic keys + cloud fallback)",
+          "reuse": "Reuse the session of Xiaomi Cloud Camera (no password, no new login)",
           "manual": "Enter keys manually (Bluetooth only)"
         }
       },
@@ -27,9 +28,10 @@
         }
       },
       "select": {
-        "title": "Choose the device",
+        "title": "Repellents of the account",
+        "description": "{count} compatible repellents found. All of them are selected; new ones bound later to the account are added automatically.",
         "data": {
-          "did": "Device"
+          "devices": "Repellents"
         }
       },
       "manual": {
@@ -54,6 +56,21 @@
         "data": {
           "cloud_password": "Password"
         }
+      },
+      "reuse": {
+        "title": "Use the Xiaomi Cloud Camera session",
+        "description": "Copy the Xiaomi account session already logged in to the Xiaomi Cloud Camera integration. No password is asked and no new login is made, so it also works while Xiaomi blocks new logins.",
+        "data": {
+          "entry_id": "Account"
+        }
+      },
+      "reauth": {
+        "title": "Xiaomi session expired",
+        "description": "The Xiaomi session could not be renewed. How do you want to log in again?",
+        "menu_options": {
+          "reauth_confirm": "Log in with the password",
+          "reuse": "Reuse the session of Xiaomi Cloud Camera (no password, no new login)"
+        }
       }
     },
     "error": {
@@ -62,16 +79,19 @@
       "invalid_mac": "Invalid MAC address",
       "invalid_token": "The token must be 24 hexadecimal characters",
       "invalid_beaconkey": "The beacon key must be 24 or 32 hexadecimal characters",
-      "login_failed": "Xiaomi rejected the login, try again later"
+      "login_failed": "Xiaomi rejected the login, try again later",
+      "no_device_selected": "Choose at least one repellent."
     },
     "abort": {
-      "already_configured": "Device already configured",
+      "already_configured": "This Xiaomi account or device is already set up.",
       "not_supported": "Not a WX08ZM",
-      "no_devices": "No zimi.mosq.v1 device found in this account/server",
+      "no_devices": "No new compatible repellent was found in this Xiaomi account (or all of them are already set up).",
       "invalid_mac": "The cloud did not return a valid MAC for the device",
       "cannot_connect": "Could not connect to the Xiaomi cloud",
       "wrong_account": "This is a different Xiaomi account than the one configured",
-      "reauth_successful": "Session renewed"
+      "reauth_successful": "Session renewed",
+      "no_session": "No Xiaomi Cloud Camera entry with an active session was found.",
+      "account_sync": "This repellent is added by the Xiaomi account already set up (if it belongs to it)."
     }
   },
   "options": {
@@ -87,7 +107,11 @@
           "ble_power_characteristic": "Bluetooth power characteristic UUID",
           "ble_power_on_payload": "Payload to turn on (hex)",
           "ble_power_off_payload": "Payload to turn off (hex)",
-          "ble_encrypt_payload": "Encrypt payload with the session (RC4/token)"
+          "ble_encrypt_payload": "Encrypt payload with the session (RC4/token)",
+          "auto_add_devices": "Add new repellents of the account automatically"
+        },
+        "data_description": {
+          "auto_add_devices": "When a repellent is bound to the Xiaomi account it appears in Home Assistant after the next restart or reload."
         }
       }
     },
@@ -112,6 +136,17 @@
         "ble": "Bluetooth only",
         "cloud": "Xiaomi cloud/hub only"
       }
+    },
+    "weekday": {
+      "options": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
+      }
     }
   },
   "entity": {
@@ -135,6 +170,9 @@
       },
       "last_seen": {
         "name": "Last update"
+      },
+      "schedules": {
+        "name": "Schedules"
       }
     },
     "binary_sensor": {
@@ -151,6 +189,12 @@
       },
       "cloud_refresh": {
         "name": "Refresh from cloud"
+      },
+      "ble_read": {
+        "name": "Read by Bluetooth"
+      },
+      "read_schedules": {
+        "name": "Read schedules"
       }
     }
   },
@@ -188,6 +232,10 @@
         "login": {
           "name": "Login",
           "description": "Run the Mi legacy login first"
+        },
+        "service": {
+          "name": "Service",
+          "description": "Service UUID that holds the characteristic (needed when the UUID is repeated, e.g. 0000fe01-…)"
         }
       }
     },
@@ -208,6 +256,70 @@
         "device_id": {
           "name": "Device",
           "description": "WX08ZM device"
+        }
+      }
+    },
+    "ble_read": {
+      "name": "Read by Bluetooth",
+      "description": "Connects to the repellent, logs in and reads power, tablet and battery.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        }
+      }
+    },
+    "get_schedules": {
+      "name": "Get schedules",
+      "description": "Reads the on/off schedules stored in the repellent (by Bluetooth).",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        }
+      }
+    },
+    "set_schedule": {
+      "name": "Set schedule",
+      "description": "Creates or replaces a schedule stored in the repellent: it turns on at the start time and off at the end time, even without Home Assistant.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        },
+        "slot": {
+          "name": "Slot",
+          "description": "0-9 for schedules, 10 = button schedule. Empty: first free slot."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Active (on) or paused (off)."
+        },
+        "start": {
+          "name": "Turn on at",
+          "description": "Local time."
+        },
+        "end": {
+          "name": "Turn off at",
+          "description": "Local time."
+        },
+        "days": {
+          "name": "Days",
+          "description": "Days of the week. Empty: only once."
+        }
+      }
+    },
+    "delete_schedule": {
+      "name": "Delete schedule",
+      "description": "Deletes a schedule stored in the repellent.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "WX08ZM device"
+        },
+        "slot": {
+          "name": "Slot",
+          "description": "Slot to delete (0-10)."
         }
       }
     }

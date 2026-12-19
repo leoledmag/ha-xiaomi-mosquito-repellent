@@ -26,6 +26,7 @@ class WX08ZMSensorDescription(SensorEntityDescription):
     """Sensor description."""
 
     value_fn: Callable[[WX08ZMState], Any]
+    attrs_fn: Callable[[WX08ZMState], dict[str, Any]] | None = None
 
 
 SENSORS: tuple[WX08ZMSensorDescription, ...] = (
@@ -60,6 +61,19 @@ SENSORS: tuple[WX08ZMSensorDescription, ...] = (
         value_fn=lambda s: s.source,
     ),
     WX08ZMSensorDescription(
+        key="schedules",
+        value_fn=lambda s: (
+            None
+            if s.schedules is None
+            else sum(1 for x in s.schedules if x["enabled"] and not x["button_schedule"])
+        ),
+        attrs_fn=lambda s: {
+            "schedules": s.schedules or [],
+            "minutes_to_next_change": s.schedule_delay,
+            "read_at": s.schedules_read,
+        },
+    ),
+    WX08ZMSensorDescription(
         key="last_seen",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -74,7 +88,11 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up sensors."""
-    async_add_entities(WX08ZMSensor(entry.runtime_data, d) for d in SENSORS)
+    async_add_entities(
+        WX08ZMSensor(coordinator, description)
+        for coordinator in entry.runtime_data.coordinators.values()
+        for description in SENSORS
+    )
 
 
 class WX08ZMSensor(WX08ZMEntity, SensorEntity):
@@ -90,7 +108,7 @@ class WX08ZMSensor(WX08ZMEntity, SensorEntity):
     @property
     def available(self) -> bool:
         """Diagnostics stay available."""
-        if self.entity_description.key in ("source", "last_seen", "rssi"):
+        if self.entity_description.key in ("source", "last_seen", "rssi", "schedules"):
             return True
         return super().available
 
@@ -98,3 +116,10 @@ class WX08ZMSensor(WX08ZMEntity, SensorEntity):
     def native_value(self) -> Any:
         """Return the value."""
         return self.entity_description.value_fn(self.coordinator.state)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Extra attributes."""
+        if self.entity_description.attrs_fn is None:
+            return None
+        return self.entity_description.attrs_fn(self.coordinator.state)

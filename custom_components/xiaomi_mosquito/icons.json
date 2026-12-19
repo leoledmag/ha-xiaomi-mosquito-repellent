@@ -1,19 +1,60 @@
 {
   "entity": {
-    "switch": { "power": { "default": "mdi:mosquito" } },
+    "switch": {
+      "power": {
+        "default": "mdi:mosquito"
+      }
+    },
     "sensor": {
-      "tablet": { "default": "mdi:pill" },
-      "source": { "default": "mdi:source-branch" }
+      "tablet": {
+        "default": "mdi:pill"
+      },
+      "source": {
+        "default": "mdi:source-branch"
+      },
+      "schedules": {
+        "default": "mdi:calendar-clock"
+      }
     },
     "button": {
-      "ble_discover": { "default": "mdi:bluetooth-settings" },
-      "cloud_refresh": { "default": "mdi:cloud-refresh" }
+      "ble_discover": {
+        "default": "mdi:bluetooth-settings"
+      },
+      "cloud_refresh": {
+        "default": "mdi:cloud-refresh"
+      },
+      "ble_read": {
+        "default": "mdi:bluetooth-connect"
+      },
+      "read_schedules": {
+        "default": "mdi:calendar-sync"
+      }
     }
   },
   "services": {
-    "ble_discover": { "service": "mdi:bluetooth-settings" },
-    "ble_write": { "service": "mdi:bluetooth-transfer" },
-    "fetch_plugin": { "service": "mdi:download" },
-    "cloud_refresh": { "service": "mdi:cloud-refresh" }
+    "ble_discover": {
+      "service": "mdi:bluetooth-settings"
+    },
+    "ble_write": {
+      "service": "mdi:bluetooth-transfer"
+    },
+    "fetch_plugin": {
+      "service": "mdi:download"
+    },
+    "cloud_refresh": {
+      "service": "mdi:cloud-refresh"
+    },
+    "ble_read": {
+      "service": "mdi:bluetooth-connect"
+    },
+    "get_schedules": {
+      "service": "mdi:calendar-search"
+    },
+    "set_schedule": {
+      "service": "mdi:calendar-edit"
+    },
+    "delete_schedule": {
+      "service": "mdi:calendar-remove"
+    }
   }
 }

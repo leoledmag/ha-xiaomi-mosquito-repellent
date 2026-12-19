@@ -18,7 +18,10 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the switch."""
-    async_add_entities([WX08ZMPowerSwitch(entry.runtime_data, "power")])
+    async_add_entities(
+        WX08ZMPowerSwitch(coordinator, "power")
+        for coordinator in entry.runtime_data.coordinators.values()
+    )
 
 
 class WX08ZMPowerSwitch(WX08ZMEntity, SwitchEntity):
@@ -50,6 +53,8 @@ class WX08ZMPowerSwitch(WX08ZMEntity, SwitchEntity):
             "last_cloud_update": state.last_cloud,
             "bluetooth_control_configured": self.coordinator.ble_power_configured,
             "last_error": state.last_error,
+            "device_power_status": state.power_status,
+            "minutes_to_next_change": state.schedule_delay,
         }
 
     async def async_turn_on(self, **kwargs: Any) -> None:

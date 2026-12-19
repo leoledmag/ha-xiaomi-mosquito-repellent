@@ -25,7 +25,7 @@ class WX08ZMEntity(CoordinatorEntity[WX08ZMCoordinator]):
             manufacturer=MANUFACTURER,
             model=MODEL_NAME,
             model_id=MODEL,
-            name=coordinator.config_entry.title,
+            name=coordinator.device_name,
             sw_version=coordinator.state.firmware,
         )
 
