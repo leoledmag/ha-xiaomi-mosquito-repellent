@@ -18,9 +18,13 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up binary sensors."""
-    coordinator = entry.runtime_data
     async_add_entities(
-        [WX08ZMTabletLow(coordinator, "tablet_low"), WX08ZMBleReachable(coordinator, "bluetooth")]
+        entity
+        for coordinator in entry.runtime_data.coordinators.values()
+        for entity in (
+            WX08ZMTabletLow(coordinator, "tablet_low"),
+            WX08ZMBleReachable(coordinator, "bluetooth"),
+        )
     )
 
 

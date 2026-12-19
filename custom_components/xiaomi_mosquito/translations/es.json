@@ -7,6 +7,7 @@
         "description": "¿Cómo quieres obtener las claves del dispositivo (token BLE y beacon key)?",
         "menu_options": {
           "cloud": "Cuenta Xiaomi (recomendado: claves automáticas + respaldo por la nube)",
+          "reuse": "Reutilizar la sesión de Xiaomi Cloud Camera (sin contraseña ni nuevo inicio de sesión)",
           "manual": "Introducir claves manualmente (solo Bluetooth)"
         }
       },
@@ -27,9 +28,10 @@
         }
       },
       "select": {
-        "title": "Elige el dispositivo",
+        "title": "Repelentes de la cuenta",
+        "description": "Se han encontrado {count} repelentes compatibles. Están todos seleccionados; los que se vinculen después a la cuenta se añadirán solos.",
         "data": {
-          "did": "Dispositivo"
+          "devices": "Repelentes"
         }
       },
       "manual": {
@@ -54,6 +56,21 @@
         "data": {
           "cloud_password": "Contraseña"
         }
+      },
+      "reuse": {
+        "title": "Usar la sesión de Xiaomi Cloud Camera",
+        "description": "Copia la sesión de la cuenta Xiaomi que ya tiene iniciada la integración Xiaomi Cloud Camera. No pide contraseña ni hace un nuevo inicio de sesión, así que funciona aunque Xiaomi esté bloqueando nuevos inicios de sesión.",
+        "data": {
+          "entry_id": "Cuenta"
+        }
+      },
+      "reauth": {
+        "title": "La sesión de Xiaomi ha caducado",
+        "description": "No se ha podido renovar la sesión de Xiaomi. ¿Cómo quieres volver a iniciar sesión?",
+        "menu_options": {
+          "reauth_confirm": "Iniciar sesión con la contraseña",
+          "reuse": "Reutilizar la sesión de Xiaomi Cloud Camera (sin contraseña ni nuevo inicio de sesión)"
+        }
       }
     },
     "error": {
@@ -62,16 +79,19 @@
       "invalid_mac": "MAC no válida",
       "invalid_token": "El token debe tener 24 caracteres hexadecimales",
       "invalid_beaconkey": "La beacon key debe tener 24 o 32 caracteres hexadecimales",
-      "login_failed": "Xiaomi rechazó el inicio de sesión, inténtalo más tarde"
+      "login_failed": "Xiaomi rechazó el inicio de sesión, inténtalo más tarde",
+      "no_device_selected": "Elige al menos un repelente."
     },
     "abort": {
-      "already_configured": "El dispositivo ya está configurado",
+      "already_configured": "Esta cuenta de Xiaomi o este dispositivo ya están configurados.",
       "not_supported": "No es un WX08ZM",
-      "no_devices": "No se encontró ningún zimi.mosq.v1 en esta cuenta/servidor",
+      "no_devices": "No hay repelentes compatibles nuevos en esta cuenta de Xiaomi (o ya están todos configurados).",
       "invalid_mac": "La nube no devolvió una MAC válida para el dispositivo",
       "cannot_connect": "No se pudo conectar con la nube de Xiaomi",
       "wrong_account": "Es una cuenta de Xiaomi distinta de la configurada",
-      "reauth_successful": "Sesión renovada"
+      "reauth_successful": "Sesión renovada",
+      "no_session": "No se ha encontrado ninguna entrada de Xiaomi Cloud Camera con la sesión iniciada.",
+      "account_sync": "Este repelente lo añade la cuenta de Xiaomi ya configurada (si pertenece a ella)."
     }
   },
   "options": {
@@ -87,7 +107,11 @@
           "ble_power_characteristic": "UUID de la característica Bluetooth de encendido",
           "ble_power_on_payload": "Datos para encender (hex)",
           "ble_power_off_payload": "Datos para apagar (hex)",
-          "ble_encrypt_payload": "Cifrar datos con la sesión (RC4/token)"
+          "ble_encrypt_payload": "Cifrar datos con la sesión (RC4/token)",
+          "auto_add_devices": "Añadir automáticamente los repelentes nuevos de la cuenta"
+        },
+        "data_description": {
+          "auto_add_devices": "Cuando se vincula un repelente a la cuenta de Xiaomi aparece en Home Assistant tras el siguiente reinicio o recarga."
         }
       }
     },
@@ -112,6 +136,17 @@
         "ble": "Solo Bluetooth",
         "cloud": "Solo nube/hub Xiaomi"
       }
+    },
+    "weekday": {
+      "options": {
+        "mon": "Lunes",
+        "tue": "Martes",
+        "wed": "Miércoles",
+        "thu": "Jueves",
+        "fri": "Viernes",
+        "sat": "Sábado",
+        "sun": "Domingo"
+      }
     }
   },
   "entity": {
@@ -135,6 +170,9 @@
       },
       "last_seen": {
         "name": "Última actualización"
+      },
+      "schedules": {
+        "name": "Programaciones"
       }
     },
     "binary_sensor": {
@@ -151,6 +189,12 @@
       },
       "cloud_refresh": {
         "name": "Actualizar desde la nube"
+      },
+      "ble_read": {
+        "name": "Leer por Bluetooth"
+      },
+      "read_schedules": {
+        "name": "Leer programaciones"
       }
     }
   },
@@ -188,6 +232,10 @@
         "login": {
           "name": "Login",
           "description": "Hacer antes el login legacy de Mi"
+        },
+        "service": {
+          "name": "Servicio",
+          "description": "UUID del servicio que contiene la característica (necesario si el UUID se repite, p. ej. 0000fe01-…)"
         }
       }
     },
@@ -208,6 +256,70 @@
         "device_id": {
           "name": "Dispositivo",
           "description": "Dispositivo WX08ZM"
+        }
+      }
+    },
+    "ble_read": {
+      "name": "Leer por Bluetooth",
+      "description": "Se conecta al repelente, inicia sesión y lee encendido, pastilla y batería.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        }
+      }
+    },
+    "get_schedules": {
+      "name": "Leer programaciones",
+      "description": "Lee las programaciones de encendido/apagado guardadas en el repelente (por Bluetooth).",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        }
+      }
+    },
+    "set_schedule": {
+      "name": "Programar",
+      "description": "Crea o sustituye una programación guardada en el repelente: se enciende a la hora de inicio y se apaga a la de fin, aunque Home Assistant no esté.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        },
+        "slot": {
+          "name": "Posición",
+          "description": "0-9 para programaciones, 10 = programación del botón. Vacío: primera libre."
+        },
+        "enabled": {
+          "name": "Activa",
+          "description": "Activa (sí) o en pausa (no)."
+        },
+        "start": {
+          "name": "Encender a las",
+          "description": "Hora local."
+        },
+        "end": {
+          "name": "Apagar a las",
+          "description": "Hora local."
+        },
+        "days": {
+          "name": "Días",
+          "description": "Días de la semana. Vacío: solo una vez."
+        }
+      }
+    },
+    "delete_schedule": {
+      "name": "Borrar programación",
+      "description": "Borra una programación guardada en el repelente.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "Dispositivo WX08ZM"
+        },
+        "slot": {
+          "name": "Posición",
+          "description": "Posición a borrar (0-10)."
         }
       }
     }

@@ -12,28 +12,36 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import aiohttp
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import (
-    async_create_clientsession,
     async_get_clientsession,
 )
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .auth import XiaomiCredentials, mask
-from .ble import BleError, LegacySession, dump_gatt, legacy_login, write_payload
+from .ble import (
+    BleError,
+    LegacySession,
+    ZimiStatus,
+    dump_gatt,
+    legacy_login,
+    read_status,
+    read_timers,
+    set_power,
+    sync_clock,
+    write_payload,
+    write_timer,
+)
 from .cloud import XiaomiCloud
 from .const import (
     CONF_BEACONKEY,
-    CONF_CLOUD_REGION,
-    CONF_CREDENTIALS,
+    CONF_DEVICES,
     CONF_DID,
-    CONF_MAC,
+    CONF_NAME,
     CONF_TOKEN,
     CONTROL_AUTO,
     CONTROL_BLE,
@@ -59,6 +67,7 @@ from .const import (
 )
 from .exceptions import XiaomiCloudAuthError, XiaomiCloudError
 from .mibeacon import MiBeaconError, MiBeaconKeyError, parse_mibeacon
+from .timers import APP_SLOTS, BUTTON_SLOT, DeviceTimer, Schedule, from_device, to_device
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,6 +88,10 @@ class WX08ZMState:
     beacon_key_ok: bool | None = None
     last_error: str | None = None
     gatt: list[dict[str, Any]] = field(default_factory=list)
+    power_status: int | None = None  # raw byte of FE01/0001
+    schedule_delay: int | None = None  # minutes to the next scheduled change
+    schedules: list[dict[str, Any]] | None = None  # None until read
+    schedules_read: datetime | None = None
 
 
 def _hex(value: str | None) -> bytes | None:
@@ -93,29 +106,26 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
 
     config_entry: ConfigEntry
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
-        """Initialize."""
-        self.mac: str = entry.data[CONF_MAC].upper()
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        mac: str,
+        cloud: XiaomiCloud | None,
+    ) -> None:
+        """Initialize one repellent of the entry."""
+        self.mac: str = mac.upper()
+        self.cloud = cloud
         poll = entry.options.get(OPT_CLOUD_POLL, DEFAULT_CLOUD_POLL)
-        self.cloud: XiaomiCloud | None = None
-        if entry.data.get(CONF_CREDENTIALS):
-            # Own session without cookie jar: login cookies are handled by hand.
-            self.cloud = XiaomiCloud(
-                async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar()),
-                XiaomiCredentials.from_dict(entry.data[CONF_CREDENTIALS]),
-                entry.data.get(CONF_CLOUD_REGION, "cn"),
-                on_credentials_updated=self._async_save_credentials,
-            )
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
             name=f"{DOMAIN} {self.mac}",
-            update_interval=timedelta(minutes=poll) if self.cloud and poll else None,
+            update_interval=timedelta(minutes=poll) if cloud and poll else None,
             always_update=True,
         )
         self.state = WX08ZMState()
-        self.options_snapshot = dict(entry.options)
         self.data = self.state
         self._ble_lock = asyncio.Lock()
         self._unsub_ble: Any = None
@@ -123,19 +133,29 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
 
     # ----------------------------------------------------------- properties
     @property
+    def device(self) -> dict[str, Any]:
+        """This repellent's stored data (did, token, beacon key, name)."""
+        return self.config_entry.data.get(CONF_DEVICES, {}).get(self.mac, {})
+
+    @property
+    def device_name(self) -> str:
+        """Name shown in Home Assistant."""
+        return self.device.get(CONF_NAME) or f"WX08ZM {self.mac[-5:]}"
+
+    @property
     def did(self) -> str | None:
         """Xiaomi device id."""
-        return self.config_entry.data.get(CONF_DID)
+        return self.device.get(CONF_DID)
 
     @property
     def token(self) -> bytes | None:
         """12 byte BLE token."""
-        return _hex(self.config_entry.data.get(CONF_TOKEN))
+        return _hex(self.device.get(CONF_TOKEN))
 
     @property
     def beaconkey(self) -> bytes | None:
         """Beacon key."""
-        return _hex(self.config_entry.data.get(CONF_BEACONKEY))
+        return _hex(self.device.get(CONF_BEACONKEY))
 
     @property
     def options(self) -> dict[str, Any]:
@@ -164,14 +184,19 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         )
 
     @property
-    def ble_power_configured(self) -> bool:
-        """True when a BLE power command is configured."""
+    def ble_custom_command(self) -> bool:
+        """True when the user configured a custom BLE power command in the options."""
         opts = self.options
         return bool(
             opts.get(OPT_BLE_POWER_CHAR)
             and opts.get(OPT_BLE_POWER_ON)
             and opts.get(OPT_BLE_POWER_OFF)
         )
+
+    @property
+    def ble_power_configured(self) -> bool:
+        """True when the repellent can be switched by Bluetooth (needs the BLE token)."""
+        return bool(self.token) or self.ble_custom_command
 
     # ---------------------------------------------------------------- setup
     async def async_start(self) -> None:
@@ -229,7 +254,10 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
 
     # ---------------------------------------------------------------- cloud
     async def _async_update_data(self) -> WX08ZMState:
-        if self.cloud and self.did and not self.ble_fresh:
+        # The repellent only advertises switch/tablet (object 0x1005) when they
+        # change, so ask the cloud while they are still unknown.
+        missing = self.state.power is None or self.state.tablet is None
+        if self.cloud and self.did and (not self.ble_fresh or missing):
             await self.async_cloud_refresh(raise_on_error=False)
         return self.state
 
@@ -257,12 +285,6 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         if not self.ble_fresh:
             self.state.source = SOURCE_CLOUD
         self.async_update_listeners()
-
-    async def _async_save_credentials(self, creds: XiaomiCredentials) -> None:
-        """Persist renewed session credentials (called by the cloud client)."""
-        data = {**self.config_entry.data, CONF_CREDENTIALS: creds.as_dict()}
-        self.hass.config_entries.async_update_entry(self.config_entry, data=data)
-        _LOGGER.debug("%s: Xiaomi session saved (userId=%s)", self.mac, mask(creds.user_id))
 
     @callback
     def _handle_cloud_error(self, err: XiaomiCloudError) -> None:
@@ -302,6 +324,10 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
                     session = await legacy_login(client, self.token)
                     if session.firmware:
                         self.state.firmware = session.firmware
+                    try:  # schedules run on the device clock (UTC), like Mi Home
+                        await sync_clock(client, int(dt_util.utcnow().timestamp()))
+                    except Exception as err:  # noqa: BLE001 - best effort
+                        _LOGGER.debug("%s: could not set the clock: %s", self.mac, err)
                 yield client, session
             finally:
                 await client.disconnect()
@@ -318,12 +344,19 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         return self.state.gatt
 
     async def async_ble_write(
-        self, characteristic: str, payload: bytes, encrypt: bool, login: bool = True
+        self,
+        characteristic: str,
+        payload: bytes,
+        encrypt: bool,
+        login: bool = True,
+        service: str | None = None,
     ) -> None:
         """Write raw bytes to a characteristic (advanced/testing)."""
         try:
             async with self.ble_session(login=login or encrypt) as (client, session):
-                await write_payload(client, session, characteristic, payload, encrypt)
+                await write_payload(
+                    client, session, characteristic, payload, encrypt, service=service
+                )
         except Exception as err:
             raise HomeAssistantError(f"Bluetooth write failed: {err}") from err
 
@@ -336,25 +369,32 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         if mode in (CONTROL_AUTO, CONTROL_BLE):
             if self.ble_power_configured:
                 opts = self.options
-                payload = _hex(opts[OPT_BLE_POWER_ON] if on else opts[OPT_BLE_POWER_OFF]) or b""
                 try:
                     async with self.ble_session() as (client, session):
-                        await write_payload(
-                            client,
-                            session,
-                            opts[OPT_BLE_POWER_CHAR],
-                            payload,
-                            bool(opts.get(OPT_BLE_ENCRYPT, True)),
-                        )
-                    self._set_optimistic(on)
+                        if self.ble_custom_command:
+                            payload = (
+                                _hex(opts[OPT_BLE_POWER_ON] if on else opts[OPT_BLE_POWER_OFF])
+                                or b""
+                            )
+                            await write_payload(
+                                client,
+                                session,
+                                opts[OPT_BLE_POWER_CHAR],
+                                payload,
+                                bool(opts.get(OPT_BLE_ENCRYPT, True)),
+                            )
+                            self._set_optimistic(on)
+                            return
+                        status = await set_power(client, on)
+                    self._apply_zimi_status(status)
+                    if status.power is not None and status.power != on:
+                        raise BleError("the device did not change state")
                     return
                 except Exception as err:  # noqa: BLE001
                     errors.append(f"Bluetooth: {err}")
                     _LOGGER.warning("%s: Bluetooth power command failed: %s", self.mac, err)
             else:
-                errors.append(
-                    "Bluetooth: no power command configured yet (see README, 'Control por Bluetooth')"
-                )
+                errors.append("Bluetooth: no BLE token configured")
             if mode == CONTROL_BLE:
                 raise HomeAssistantError("; ".join(errors))
 
@@ -373,6 +413,91 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         self.state.last_error = "; ".join(errors)
         self.async_update_listeners()
         raise HomeAssistantError(self.state.last_error)
+
+    @callback
+    def _apply_zimi_status(self, status: ZimiStatus) -> None:
+        """Store the state read over a GATT connection."""
+        if status.power is not None:
+            self.state.power = status.power
+        if status.tablet is not None:
+            self.state.tablet = status.tablet
+        if status.battery is not None:
+            self.state.battery = status.battery
+        if status.power_status is not None:
+            self.state.power_status = status.power_status
+            self.state.schedule_delay = status.delay
+        # read back over Bluetooth: as good as an advertisement
+        self.state.last_ble = dt_util.utcnow()
+        self.state.source = SOURCE_BLE
+        self.state.last_error = None
+        self.async_update_listeners()
+
+    async def async_ble_read(self) -> ZimiStatus:
+        """Connect, log in and read power/battery/tablet."""
+        try:
+            async with self.ble_session() as (client, _session):
+                status = await read_status(client)
+        except Exception as err:
+            raise HomeAssistantError(f"Bluetooth read failed: {err}") from err
+        self._apply_zimi_status(status)
+        return status
+
+    # ------------------------------------------------------------ schedules
+    @staticmethod
+    def _utc_offset() -> int:
+        offset = dt_util.now().utcoffset()
+        return int(offset.total_seconds() // 60) if offset else 0
+
+    @callback
+    def _store_timers(self, timers: list[DeviceTimer]) -> list[dict[str, Any]]:
+        offset = self._utc_offset()
+        schedules = [
+            sched.as_dict() for t in timers if (sched := from_device(t, offset)) is not None
+        ]
+        self.state.schedules = schedules
+        self.state.schedules_read = dt_util.utcnow()
+        self.async_update_listeners()
+        return schedules
+
+    async def async_read_schedules(self) -> list[dict[str, Any]]:
+        """Read the schedules stored in the device."""
+        try:
+            async with self.ble_session() as (client, _session):
+                timers = await read_timers(client)
+        except Exception as err:
+            raise HomeAssistantError(f"Could not read the schedules: {err}") from err
+        return self._store_timers(timers)
+
+    async def async_set_schedule(self, schedule: Schedule) -> list[dict[str, Any]]:
+        """Create or replace one schedule (slot 0-9, 10 = button schedule)."""
+        timer = to_device(schedule, self._utc_offset())
+        return await self._async_write_timer(timer)
+
+    async def async_delete_schedule(self, slot: int) -> list[dict[str, Any]]:
+        """Delete one schedule."""
+        return await self._async_write_timer(DeviceTimer(slot))
+
+    async def async_free_slot(self) -> int:
+        """First empty app slot (reads the device when the list is unknown)."""
+        schedules = self.state.schedules
+        if schedules is None:
+            schedules = await self.async_read_schedules()
+        used = {s["slot"] for s in schedules}
+        for slot in range(APP_SLOTS):
+            if slot not in used:
+                return slot
+        raise HomeAssistantError(f"All {APP_SLOTS} schedules are in use")
+
+    async def _async_write_timer(self, timer: DeviceTimer) -> list[dict[str, Any]]:
+        if not 0 <= timer.slot <= BUTTON_SLOT:
+            raise HomeAssistantError(f"Schedule slot must be 0-{BUTTON_SLOT}")
+        try:
+            async with self.ble_session() as (client, _session):
+                await write_timer(client, timer)
+                timers = await read_timers(client)
+        except Exception as err:
+            raise HomeAssistantError(f"Could not save the schedule: {err}") from err
+        return self._store_timers(timers)
 
     @callback
     def _set_optimistic(self, on: bool) -> None:

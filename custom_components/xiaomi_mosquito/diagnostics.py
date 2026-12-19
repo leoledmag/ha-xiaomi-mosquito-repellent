@@ -28,14 +28,24 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: WX08ZMConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
-    coordinator = entry.runtime_data
+    runtime = entry.runtime_data
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
         "options": dict(entry.options),
+        "cloud": bool(runtime.cloud),
+        "devices": {
+            mac: _device_diagnostics(coordinator)
+            for mac, coordinator in runtime.coordinators.items()
+        },
+    }
+
+
+def _device_diagnostics(coordinator) -> dict[str, Any]:
+    return {
         "state": asdict(coordinator.state),
         "available": coordinator.available,
         "ble_fresh": coordinator.ble_fresh,
+        "has_did": bool(coordinator.did),
         "has_token": bool(coordinator.token),
         "has_beaconkey": bool(coordinator.beaconkey),
-        "cloud": bool(coordinator.cloud),
     }

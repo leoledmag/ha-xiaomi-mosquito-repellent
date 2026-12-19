@@ -26,6 +26,19 @@ CHAR_AUTH: Final = ble_uuid16(0x0001)  # token exchange (write + notify)
 CHAR_FIRMWARE: Final = ble_uuid16(0x0004)  # firmware version (read)
 CHAR_AUTH_INIT: Final = ble_uuid16(0x0010)  # auth control point (write)
 
+# Zimi service with the device functions, taken from the Mi Home plugin of
+# zimi.mosq.v1 (plugin 1000054, version 155). Its characteristics reuse the
+# 16 bit ids 0x0001... so they must always be looked up inside this service.
+SERVICE_ZIMI: Final = ble_uuid16(0xFE01)
+CHAR_ZIMI_POWER: Final = ble_uuid16(0x0001)  # [status, delay LE16] read/write/notify
+CHAR_ZIMI_LEFT: Final = ble_uuid16(0x0002)  # [battery %, tablet %, motor] read/notify
+CHAR_ZIMI_TIMER_ID: Final = ble_uuid16(0x0003)  # select a schedule slot (write)
+CHAR_ZIMI_TIMER: Final = ble_uuid16(0x0004)  # content of the selected slot
+CHAR_ZIMI_CLOCK: Final = ble_uuid16(0x0005)  # Unix time, 4 bytes LE (write)
+CHAR_ZIMI_TIMER_INDEX: Final = ble_uuid16(0x0006)  # 11 bytes, 0xFF = empty slot
+# power status byte: 0 = off, 1 = on; the plugin also treats 3 as on
+POWER_ON_VALUES: Final = (1, 3)
+
 # Legacy ("bt_is_secure": 0) Mi BLE login, taken from the Mi Home 11.10.701 APK
 # (class _m_j.rh2). Integers are written little endian.
 LEGACY_LOGIN_START: Final = 0xCD43BC00
@@ -53,6 +66,9 @@ CONF_CLOUD_USERNAME: Final = "cloud_username"
 CONF_CLOUD_PASSWORD: Final = "cloud_password"  # only used in the login form, never stored
 CONF_CLOUD_REGION: Final = "cloud_region"
 CONF_CREDENTIALS: Final = "credentials"  # userId/passToken/ssecurity/serviceToken
+CONF_DEVICES: Final = "devices"  # {mac: {did, token, beaconkey, name}}
+CONF_NAME: Final = "name"
+CONF_IGNORED: Final = "ignored"  # MACs removed by the user (not added again)
 
 # Options
 OPT_CONTROL_MODE: Final = "control_mode"
@@ -63,6 +79,7 @@ OPT_BLE_POWER_ON: Final = "ble_power_on_payload"
 OPT_BLE_POWER_OFF: Final = "ble_power_off_payload"
 OPT_BLE_ENCRYPT: Final = "ble_encrypt_payload"
 OPT_TABLET_LOW: Final = "tablet_low_threshold"
+OPT_AUTO_ADD: Final = "auto_add_devices"
 
 CONTROL_AUTO: Final = "auto"
 CONTROL_BLE: Final = "ble"
@@ -83,3 +100,7 @@ SERVICE_BLE_DISCOVER: Final = "ble_discover"
 SERVICE_BLE_WRITE: Final = "ble_write"
 SERVICE_FETCH_PLUGIN: Final = "fetch_plugin"
 SERVICE_CLOUD_REFRESH: Final = "cloud_refresh"
+SERVICE_BLE_READ: Final = "ble_read"
+SERVICE_GET_SCHEDULES: Final = "get_schedules"
+SERVICE_SET_SCHEDULE: Final = "set_schedule"
+SERVICE_DELETE_SCHEDULE: Final = "delete_schedule"

@@ -32,23 +32,22 @@ login Bluetooth, el cifrado y los endpoints de la nube salen del análisis del A
 | Claves automáticas (token BLE + beacon key) | Login en la cuenta Xiaomi | ✅ |
 | Estado desde la nube / hub Xiaomi cuando no hay BLE | `miotspec/prop/get` | ✅ |
 | Login Bluetooth con el token (como Mi Home) | Mi BLE *legacy auth* (RC4) | ✅ |
-| Encender/apagar por Bluetooth | Escritura GATT tras el login | ⚠️ ver abajo |
-| Encender/apagar por nube/hub | `miotspec/prop/set` (Xiaomi lo reenvía al hub) | ⚠️ ver abajo |
+| Encender/apagar por Bluetooth | Servicio Zimi `0xFE01`, característica `0x0001` (del plugin de Mi Home) | ✅ |
+| Leer el estado por Bluetooth a demanda | Características `0x0001` y `0x0002` | ✅ |
+| Programaciones guardadas en el aparato (funcionan sin Home Assistant) | Características `0x0003`–`0x0006` | ✅ |
+| Encender/apagar por nube/hub | `miotspec/prop/set` | ❌ Xiaomi lo rechaza (ver abajo) |
 
 ### Limitaciones reales (importante)
 
 * **Nube / hub:** en la especificación MIoT oficial de `zimi.mosq.v1` la propiedad
   `on` (siid 4, piid 1) es **solo lectura/notificación**, y la configuración del
-  producto en Mi Home tiene `bt_gateway: 0`. Es decir, Xiaomi **no** permite
-  apagarlo a través de un hub. La integración lo intenta igualmente (modo
-  `auto`/`cloud`) y, si Xiaomi lo rechaza, verás el error exacto. Lo que sí da el
-  hub es el **estado** (que la integración lee cuando no oye el Bluetooth).
-* **Bluetooth:** la autenticación (login con token) está implementada y probada
-  contra la lógica del APK. El **comando concreto** de encendido/apagado no está
-  en el APK: vive en el plugin React‑Native del dispositivo, que Mi Home descarga
-  de Xiaomi la primera vez que abres el dispositivo. Por eso el comando es
-  **configurable en Opciones** y la integración incluye herramientas para
-  obtenerlo automáticamente desde tu cuenta (ver "Control por Bluetooth").
+  producto en Mi Home tiene `bt_gateway: 0`. Xiaomi rechaza la orden (error
+  `-704030023`), así que **encender/apagar necesita Bluetooth** (adaptador del
+  sistema o un proxy ESPHome al alcance). La nube/hub sigue dando el **estado**
+  cuando no se oye el Bluetooth.
+* **Bluetooth:** el aparato solo anuncia el encendido y la pastilla cuando
+  cambian. Si aún no se conocen, la integración los pide a la nube, y el botón
+  *Leer por Bluetooth* los lee directamente.
 
 ## Instalación
 
@@ -72,14 +71,24 @@ El dispositivo aparece solo en *Dispositivos descubiertos*. Si no,
 *Ajustes → Dispositivos y servicios → Añadir integración → Xiaomi Mosquito Repellent*.
 
 1. **Cuenta Xiaomi (recomendado)**: usuario, contraseña y servidor (Europa = `de`).
-   Se obtienen solos el token BLE, la beacon key y el `did`.
+   Se muestran **todos los repelentes compatibles de la cuenta** (todos
+   seleccionados) y se añaden en una sola entrada, con su token BLE, beacon key y
+   `did`. Los que vincules después a la cuenta se añaden solos (opción *Añadir
+   automáticamente los repelentes nuevos de la cuenta*); si borras uno en Home
+   Assistant, no se vuelve a añadir.
    - Si Xiaomi pide **verificación en dos pasos**, envía un código por SMS o
      correo y Home Assistant te lo pide directamente. Si pide un **captcha**, la
      imagen aparece en el formulario.
    - La **contraseña nunca se guarda**: solo se conserva la sesión (`passToken`),
      que se renueva sola. Si alguna vez caduca, Home Assistant muestra un aviso de
      *Volver a autenticar* y solo pide de nuevo la contraseña.
-2. **Manual**: MAC, token (24 hex) y beacon key (24 hex). Puedes sacarlos con
+2. **Reutilizar la sesión de Xiaomi Cloud Camera** (solo aparece si tienes
+   [ha-xiaomi-cloud-camera](https://github.com/leoledmag/ha-xiaomi-cloud-camera)
+   configurada): copia su sesión de Xiaomi, así que no pide contraseña ni hace un
+   nuevo inicio de sesión. Útil cuando Xiaomi bloquea temporalmente los inicios de
+   sesión tras muchos intentos. La copia es independiente: cada integración
+   renueva su propia sesión. También se ofrece al volver a autenticar.
+3. **Manual**: MAC, token (24 hex) y beacon key (24 hex). Puedes sacarlos con
    `tools/xiaomi_cloud.py` o con Xiaomi‑cloud‑tokens‑extractor.
 
 > ⚠️ El dispositivo debe seguir vinculado en Mi Home: el token y la beacon key
@@ -102,21 +111,19 @@ El dispositivo aparece solo en *Dispositivos descubiertos*. Si no,
 * `binary_sensor` – cambiar pastilla, Bluetooth al alcance.
 * `button` – actualizar desde la nube, descubrimiento GATT (deshabilitado por defecto).
 
-## Control por Bluetooth: obtener el comando
+## Control por Bluetooth
 
-Todo se hace desde Home Assistant (Herramientas de desarrollador → Acciones):
+El comando de encendido/apagado sale del plugin oficial de Mi Home para
+`zimi.mosq.v1` (plugin 1000054, versión 155) y viene incluido: no hay que
+configurar nada. Home Assistant se conecta (adaptador o proxy ESPHome, que debe
+admitir conexiones activas), inicia sesión con el token BLE como Mi Home, escribe
+el comando y vuelve a leer el estado. Detalles en
+[docs/PROTOCOL.es.md](docs/PROTOCOL.es.md).
 
-1. `xiaomi_mosquito.fetch_plugin` → descarga el plugin oficial de `zimi.mosq.v1`
-   desde tu cuenta a `/config/xiaomi_mosquito/plugin/`.
-2. `xiaomi_mosquito.ble_discover` → conecta (adaptador o proxy), hace login con el
-   token y devuelve la tabla GATT completa.
-3. Con lo anterior se identifica la característica y los bytes de on/off
-   (`tools/analyze_plugin.py /config/xiaomi_mosquito/plugin` lo busca
-   automáticamente). Se prueban con `xiaomi_mosquito.ble_write` y se guardan en
-   *Opciones*. Si me pasas la salida (o abres un issue), el comando quedará
-   predefinido en la integración para todos.
+En *Opciones* se puede seguir poniendo una característica y unos bytes propios,
+para otras versiones de firmware; déjalos vacíos para usar el comando incluido.
 
-Desde un PC también puedes usar:
+Herramientas para inspeccionar un aparato:
 
 ```bash
 pip install aiohttp cryptography bleak
@@ -125,12 +132,44 @@ python3 tools/analyze_plugin.py wx08zm_plugin
 python3 tools/ble_probe.py AA:BB:CC:DD:EE:FF --token <token> --dump
 ```
 
+## Programaciones
+
+El repelente guarda hasta **10 programaciones** (se enciende a una hora y se
+apaga a otra, una vez o los días de la semana que elijas) más la
+**programación del botón** (posición 10, el ciclo diario de 10 horas de la app de
+Mi Home). Se ejecutan en el propio aparato, así que funcionan aunque Home
+Assistant o el Bluetooth estén caídos. La hora del aparato se ajusta en cada
+conexión Bluetooth, como hace Mi Home.
+
+* `xiaomi_mosquito.set_schedule`: `start`, `end` (hora local), `days`
+  (`mon`…`sun`, vacío = una vez), `enabled` y `slot` opcional (si no se pone, la
+  primera libre). Devuelve la lista guardada.
+* `xiaomi_mosquito.get_schedules` / botón *Leer programaciones*: las lee.
+* `xiaomi_mosquito.delete_schedule`: borra una posición.
+* El sensor *Programaciones* muestra cuántas hay activas y la lista en sus
+  atributos (también `minutes_to_next_change`).
+
+```yaml
+action: xiaomi_mosquito.set_schedule
+data:
+  device_id: <tu dispositivo>
+  start: "21:00"
+  end: "07:00"
+  days: [mon, tue, wed, thu, fri, sat, sun]
+```
+
+Las horas se guardan en UTC, como hace el plugin de Mi Home; después de un
+cambio de horario (verano/invierno) vuelve a guardar la programación (o deja que
+lo haga una automatización de Home Assistant).
+
 ## Acciones (services)
 
 | Acción | Descripción |
 | --- | --- |
+| `xiaomi_mosquito.get_schedules` / `set_schedule` / `delete_schedule` | Programaciones guardadas en el aparato (devuelven la lista) |
+| `xiaomi_mosquito.ble_read` | Lee encendido, pastilla y batería por Bluetooth (devuelve respuesta) |
 | `xiaomi_mosquito.ble_discover` | Login BLE + volcado GATT (devuelve respuesta) |
-| `xiaomi_mosquito.ble_write` | Escritura directa en una característica (hex, opcionalmente cifrada) |
+| `xiaomi_mosquito.ble_write` | Escritura directa en una característica (hex, opcionalmente cifrada; `service` si el UUID se repite) |
 | `xiaomi_mosquito.fetch_plugin` | Descarga el plugin oficial de Mi Home |
 | `xiaomi_mosquito.cloud_refresh` | Lee el estado guardado en la nube |
 

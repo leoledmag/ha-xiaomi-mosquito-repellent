@@ -9,6 +9,49 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 
 ## [Unreleased]
 
+## [2026.12.4] - 2026-12-11
+
+### Changed
+- One entry per Xiaomi account with **all** its compatible repellents (all
+  selected in the setup) instead of one entry per device. Repellents bound to
+  the account later are added automatically (new option, on by default); a
+  repellent deleted in Home Assistant is not added again.
+- Existing entries are migrated automatically (entities and history are kept).
+
+## [2026.12.3] - 2026-12-11
+
+### Added
+- Schedules stored in the repellent (from the Mi Home plugin): up to 10
+  on/off schedules plus the button schedule, which run on the device even
+  without Home Assistant. Actions `set_schedule`, `get_schedules` and
+  `delete_schedule`, a *Read schedules* button and a *Schedules* sensor.
+- The device clock is set on every Bluetooth connection, like Mi Home.
+- Switch attributes `device_power_status` and `minutes_to_next_change`.
+
+## [2026.12.2] - 2026-12-11
+
+### Added
+- Built-in Bluetooth on/off command, taken from the official Mi Home plugin of
+  `zimi.mosq.v1`: Zimi service `0xFE01`, characteristic `0x0001`. Nothing to
+  configure; the state is read back after each command.
+- *Read by Bluetooth* button and `xiaomi_mosquito.ble_read` action (power,
+  tablet and battery).
+- `service` field in `xiaomi_mosquito.ble_write` for repeated UUIDs.
+
+### Fixed
+- Bluetooth login and `ble_discover` failed with "Multiple Characteristics with
+  this UUID": characteristics are now looked up inside their service.
+- Read switch state and tablet level from the cloud while Bluetooth has not
+  reported them yet (the device only advertises them when they change).
+- Deprecated `DeviceEntry.config_entries` access in the actions.
+
+## [2026.12.1] - 2026-12-11
+
+### Added
+- Set up (and re-authenticate) by reusing the Xiaomi session of the Xiaomi
+  Cloud Camera integration: no password and no new login, useful while Xiaomi
+  blocks new logins after too many attempts.
+
 ## [2026.12.0] - 2026-12-11
 
 ### Added
@@ -28,5 +71,9 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 - English and Spanish interface and documentation.
 - Unofficial logo in the Xiaomi Home colours (`brand/` folder, Home Assistant 2026.3+).
 
-[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.0...HEAD
+[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.4...HEAD
+[2026.12.4]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.3...2026.12.4
+[2026.12.3]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.2...2026.12.3
+[2026.12.2]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.1...2026.12.2
+[2026.12.1]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.0...2026.12.1
 [2026.12.0]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/releases/tag/2026.12.0

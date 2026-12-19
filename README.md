@@ -32,23 +32,22 @@ protocol, the encryption and the cloud endpoints come from analysing the APK
 | Automatic keys (BLE token + beacon key) | Xiaomi account login | ✅ |
 | State from the Xiaomi cloud / hub when BLE is out of range | `miotspec/prop/get` | ✅ |
 | Bluetooth login with the token (like Mi Home) | Mi BLE *legacy auth* (RC4) | ✅ |
-| Turn on/off over Bluetooth | GATT write after login | ⚠️ see below |
-| Turn on/off via cloud/hub | `miotspec/prop/set` (Xiaomi forwards it to the hub) | ⚠️ see below |
+| Turn on/off over Bluetooth | Zimi service `0xFE01`, characteristic `0x0001` (from the Mi Home plugin) | ✅ |
+| Read state over Bluetooth on demand | Characteristics `0x0001` and `0x0002` | ✅ |
+| Schedules stored in the device (work without Home Assistant) | Characteristics `0x0003`–`0x0006` | ✅ |
+| Turn on/off via cloud/hub | `miotspec/prop/set` | ❌ Xiaomi rejects it (see below) |
 
 ### Real limitations (important)
 
 * **Cloud / hub:** in the official MIoT spec of `zimi.mosq.v1` the `on`
   property (siid 4, piid 1) is **read/notify only**, and the product config in
-  Mi Home has `bt_gateway: 0`. Xiaomi therefore does **not** allow switching it
-  through a hub. The integration still tries (modes `auto`/`cloud`) and shows
-  Xiaomi's exact error if it is rejected. What the hub does provide is the
-  **state**, which the integration reads when Bluetooth is silent.
-* **Bluetooth:** authentication (token login) is implemented and tested
-  against the APK logic. The **exact** on/off command is not in the APK: it
-  lives in the device's React‑Native plugin, which Mi Home downloads from Xiaomi
-  the first time you open the device. That is why the command is
-  **configurable in Options**, and the integration ships tools to obtain it
-  automatically from your account (see "Bluetooth control").
+  Mi Home has `bt_gateway: 0`. Xiaomi rejects the command (error
+  `-704030023`), so **switching it on/off needs Bluetooth** (host adapter or an
+  ESPHome proxy within range). The cloud/hub still provides the **state** when
+  Bluetooth is silent.
+* **Bluetooth:** the device advertises the switch state and tablet level only
+  when they change. When they are unknown the integration asks the cloud, and
+  the *Read by Bluetooth* button reads them directly.
 
 ## Installation
 
@@ -72,14 +71,24 @@ The device shows up under *Discovered*. Otherwise:
 *Settings → Devices & services → Add integration → Xiaomi Mosquito Repellent*.
 
 1. **Xiaomi account (recommended)**: username, password and server
-   (Europe = `de`). BLE token, beacon key and `did` are fetched automatically.
+   (Europe = `de`). **All the compatible repellents of the account** are
+   listed (all selected) and added in a single entry, with their BLE token,
+   beacon key and `did`. Repellents bound to the account later are added
+   automatically (option *Add new repellents of the account automatically*);
+   a repellent deleted from Home Assistant is not added again.
    - If Xiaomi asks for **two-step verification**, it sends a code by SMS or
      email and Home Assistant asks for it directly. If it asks for a
      **captcha**, the image is shown in the form.
    - The **password is never stored**: only the session (`passToken`) is kept
      and renewed automatically. If it ever expires, Home Assistant shows a
      *Re-authenticate* notice and only asks for the password again.
-2. **Manual**: MAC, token (24 hex) and beacon key (24 hex). You can get them
+2. **Reuse the Xiaomi Cloud Camera session** (only shown if
+   [ha-xiaomi-cloud-camera](https://github.com/leoledmag/ha-xiaomi-cloud-camera)
+   is set up): copies its Xiaomi session, so there is no password and no new
+   login. Useful when Xiaomi temporarily blocks new logins after too many
+   attempts. The copy is independent: each integration renews its own session.
+   It is also offered when re-authenticating.
+3. **Manual**: MAC, token (24 hex) and beacon key (24 hex). You can get them
    with `tools/xiaomi_cloud.py` or Xiaomi‑cloud‑tokens‑extractor.
 
 > ⚠️ The device must stay bound in Mi Home: token and beacon key belong to
@@ -102,20 +111,18 @@ The device shows up under *Discovered*. Otherwise:
 * `binary_sensor` – replace tablet, Bluetooth reachable.
 * `button` – refresh from cloud, GATT discovery (disabled by default).
 
-## Bluetooth control: getting the command
+## Bluetooth control
 
-Everything can be done from Home Assistant (Developer tools → Actions):
+The on/off command comes from the official Mi Home plugin of `zimi.mosq.v1`
+(plugin 1000054, version 155) and is built in: nothing has to be configured.
+Home Assistant connects (adapter or ESPHome proxy, which must support active
+connections), logs in with the BLE token like Mi Home, writes the command and
+reads the new state back. Details in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
-1. `xiaomi_mosquito.fetch_plugin` → downloads the official `zimi.mosq.v1` plugin
-   from your account into `/config/xiaomi_mosquito/plugin/`.
-2. `xiaomi_mosquito.ble_discover` → connects (adapter or proxy), logs in with the
-   token and returns the full GATT table.
-3. With that, the characteristic and on/off bytes are identified
-   (`tools/analyze_plugin.py /config/xiaomi_mosquito/plugin` searches for them).
-   Test them with `xiaomi_mosquito.ble_write` and save them in *Options*. Please
-   share the output (open an issue) so the command can be built in for everyone.
+The *Options* still allow a custom characteristic and payloads, for other
+firmware versions; leave them empty to use the built-in command.
 
-From a PC you can also use:
+Tools to inspect a device:
 
 ```bash
 pip install aiohttp cryptography bleak
@@ -124,12 +131,42 @@ python3 tools/analyze_plugin.py wx08zm_plugin
 python3 tools/ble_probe.py AA:BB:CC:DD:EE:FF --token <token> --dump
 ```
 
+## Schedules
+
+The repellent stores up to **10 schedules** (turn on at a time, off at another,
+once or on chosen weekdays) plus the **button schedule** (slot 10, the 10 hour
+daily cycle of the Mi Home app). They run on the device itself, so they work
+even when Home Assistant or Bluetooth are down. The device clock is set on
+every Bluetooth connection, like Mi Home does.
+
+* `xiaomi_mosquito.set_schedule`: `start`, `end` (local time), `days`
+  (`mon`…`sun`, empty = once), `enabled`, optional `slot` (first free one if
+  omitted). Returns the stored list.
+* `xiaomi_mosquito.get_schedules` / *Read schedules* button: reads them.
+* `xiaomi_mosquito.delete_schedule`: deletes a slot.
+* The *Schedules* sensor shows the number of active schedules and the list in
+  its attributes (`minutes_to_next_change` too).
+
+```yaml
+action: xiaomi_mosquito.set_schedule
+data:
+  device_id: <your device>
+  start: "21:00"
+  end: "07:00"
+  days: [mon, tue, wed, thu, fri, sat, sun]
+```
+
+Times are saved in UTC like the Mi Home plugin does; after a daylight saving
+change, save the schedule again (or let a Home Assistant automation do it).
+
 ## Actions (services)
 
 | Action | Description |
 | --- | --- |
+| `xiaomi_mosquito.get_schedules` / `set_schedule` / `delete_schedule` | Schedules stored in the device (return the list) |
+| `xiaomi_mosquito.ble_read` | Read power, tablet and battery over Bluetooth (returns a response) |
 | `xiaomi_mosquito.ble_discover` | BLE login + GATT dump (returns a response) |
-| `xiaomi_mosquito.ble_write` | Raw write to a characteristic (hex, optionally encrypted) |
+| `xiaomi_mosquito.ble_write` | Raw write to a characteristic (hex, optionally encrypted; `service` for repeated UUIDs) |
 | `xiaomi_mosquito.fetch_plugin` | Download the official Mi Home plugin |
 | `xiaomi_mosquito.cloud_refresh` | Read the state stored in the cloud |
 
