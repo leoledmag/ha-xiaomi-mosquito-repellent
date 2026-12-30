@@ -7,6 +7,7 @@
       "connectable": false
     }
   ],
+  "categories": ["appliances_cleaning"],
   "codeowners": [
     "@leoledmag"
   ],
@@ -22,5 +23,5 @@
     "custom_components.xiaomi_mosquito"
   ],
   "requirements": [],
-  "version": "2026.12.5"
+  "version": "2026.12.6"
 }
