@@ -9,6 +9,11 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 
 ## [Unreleased]
 
+## [2026.12.6] - 2026-12-30
+
+### Added
+- Integration category (`appliances_cleaning`) in the manifest.
+
 ## [2026.12.5] - 2026-12-30
 
 ### Added
@@ -79,7 +84,8 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 - English and Spanish interface and documentation.
 - Unofficial logo in the Xiaomi Home colours (`brand/` folder, Home Assistant 2026.3+).
 
-[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.5...HEAD
+[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.6...HEAD
+[2026.12.6]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.5...2026.12.6
 [2026.12.5]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.4...2026.12.5
 [2026.12.4]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.3...2026.12.4
 [2026.12.3]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.2...2026.12.3
