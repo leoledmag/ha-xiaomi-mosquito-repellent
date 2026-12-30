@@ -68,6 +68,7 @@ CONF_CLOUD_REGION: Final = "cloud_region"
 CONF_CREDENTIALS: Final = "credentials"  # userId/passToken/ssecurity/serviceToken
 CONF_DEVICES: Final = "devices"  # {mac: {did, token, beaconkey, name}}
 CONF_NAME: Final = "name"
+CONF_SCHEDULE_OFFSET: Final = "schedule_utc_offset"  # minutes, when schedules were saved
 CONF_IGNORED: Final = "ignored"  # MACs removed by the user (not added again)
 
 # Options
@@ -80,6 +81,7 @@ OPT_BLE_POWER_OFF: Final = "ble_power_off_payload"
 OPT_BLE_ENCRYPT: Final = "ble_encrypt_payload"
 OPT_TABLET_LOW: Final = "tablet_low_threshold"
 OPT_AUTO_ADD: Final = "auto_add_devices"
+OPT_DST_ADJUST: Final = "adjust_schedules_dst"
 
 CONTROL_AUTO: Final = "auto"
 CONTROL_BLE: Final = "ble"

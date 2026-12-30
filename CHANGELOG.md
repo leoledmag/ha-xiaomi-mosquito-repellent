@@ -9,6 +9,14 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 
 ## [Unreleased]
 
+## [2026.12.5] - 2026-12-30
+
+### Added
+- Schedules follow daylight saving time: the UTC offset they were written with
+  is remembered and, when it changes, they are written again with the same
+  local times (checked every hour, retried while the device is out of range).
+  New option *Adjust schedules for daylight saving time*, on by default.
+
 ## [2026.12.4] - 2026-12-11
 
 ### Changed
@@ -71,7 +79,8 @@ Versions follow Home Assistant's scheme: **year.month.number** (`2026.12.0`,
 - English and Spanish interface and documentation.
 - Unofficial logo in the Xiaomi Home colours (`brand/` folder, Home Assistant 2026.3+).
 
-[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.4...HEAD
+[Unreleased]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.5...HEAD
+[2026.12.5]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.4...2026.12.5
 [2026.12.4]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.3...2026.12.4
 [2026.12.3]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.2...2026.12.3
 [2026.12.2]: https://github.com/leoledmag/ha-xiaomi-mosquito-repellent/compare/2026.12.1...2026.12.2

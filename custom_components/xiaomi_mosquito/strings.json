@@ -108,10 +108,12 @@
           "ble_power_on_payload": "Payload to turn on (hex)",
           "ble_power_off_payload": "Payload to turn off (hex)",
           "ble_encrypt_payload": "Encrypt payload with the session (RC4/token)",
-          "auto_add_devices": "Add new repellents of the account automatically"
+          "auto_add_devices": "Add new repellents of the account automatically",
+          "adjust_schedules_dst": "Adjust schedules for daylight saving time"
         },
         "data_description": {
-          "auto_add_devices": "When a repellent is bound to the Xiaomi account it appears in Home Assistant after the next restart or reload."
+          "auto_add_devices": "When a repellent is bound to the Xiaomi account it appears in Home Assistant after the next restart or reload.",
+          "adjust_schedules_dst": "The device keeps schedules in UTC. When the clock changes, Home Assistant writes them again over Bluetooth so they keep the same local times."
         }
       }
     },

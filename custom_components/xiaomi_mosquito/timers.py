@@ -143,6 +143,16 @@ def to_device(schedule: Schedule, utc_offset_minutes: int) -> DeviceTimer:
     )
 
 
+def reoffset(timer: DeviceTimer, old_offset: int, new_offset: int) -> DeviceTimer:
+    """Same local times for a new UTC offset (daylight saving change)."""
+    schedule = from_device(timer, old_offset)
+    if schedule is None:
+        return timer
+    moved = to_device(schedule, new_offset)
+    moved.enable = timer.enable  # keep the raw value (1 active, 0 paused)
+    return moved
+
+
 def from_device(timer: DeviceTimer, utc_offset_minutes: int) -> Schedule | None:
     """Device slot (UTC) -> local schedule (None when empty)."""
     if timer.empty:

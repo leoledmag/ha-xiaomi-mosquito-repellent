@@ -65,6 +65,7 @@ from .const import (
     OPT_BLE_STALE,
     OPT_CLOUD_POLL,
     OPT_CONTROL_MODE,
+    OPT_DST_ADJUST,
     OPT_TABLET_LOW,
     SERVICE_FE95,
 )
@@ -456,6 +457,7 @@ def _default_options() -> dict[str, Any]:
         OPT_BLE_POWER_OFF: "",
         OPT_BLE_ENCRYPT: True,
         OPT_AUTO_ADD: True,
+        OPT_DST_ADJUST: True,
     }
 
 
@@ -501,6 +503,7 @@ class WX08ZMOptionsFlow(OptionsFlow):
                 vol.Optional(OPT_BLE_POWER_ON, default=opts[OPT_BLE_POWER_ON]): str,
                 vol.Optional(OPT_BLE_POWER_OFF, default=opts[OPT_BLE_POWER_OFF]): str,
                 vol.Required(OPT_BLE_ENCRYPT, default=opts[OPT_BLE_ENCRYPT]): BooleanSelector(),
+                vol.Required(OPT_DST_ADJUST, default=opts[OPT_DST_ADJUST]): BooleanSelector(),
             }
         )
         if self.config_entry.data.get(CONF_CREDENTIALS):

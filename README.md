@@ -156,8 +156,12 @@ data:
   days: [mon, tue, wed, thu, fri, sat, sun]
 ```
 
-Times are saved in UTC like the Mi Home plugin does; after a daylight saving
-change, save the schedule again (or let a Home Assistant automation do it).
+Times are saved in UTC like the Mi Home plugin does. **Daylight saving time is
+handled automatically**: Home Assistant remembers the UTC offset the schedules
+were written with, checks it every hour and, when it changes, writes them again
+over Bluetooth with the same local times (retrying every hour while the device
+is out of range). It can be turned off in *Options* (*Adjust schedules for
+daylight saving time*); then they move one hour, as in Mi Home.
 
 ## Actions (services)
 

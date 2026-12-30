@@ -575,3 +575,74 @@ async def test_account_adds_every_repellent(hass: HomeAssistant, ble_callbacks) 
         )
         assert result["type"] is FlowResultType.ABORT
         assert result["reason"] == "already_configured"
+
+
+async def test_schedules_follow_daylight_saving(hass: HomeAssistant, ble_callbacks) -> None:
+    """After a DST change the schedules are written again with the same local times."""
+    from custom_components.xiaomi_mosquito.coordinator import WX08ZMCoordinator
+    from custom_components.xiaomi_mosquito.timers import DeviceTimer
+
+    entry = await _manual_entry(hass)
+    device = next(iter(dr.async_get(hass).devices.values()))
+    coordinator = _coord(entry)
+    stored: dict[int, DeviceTimer] = {}
+
+    async def fake_write(client, timer):
+        if timer.empty:
+            stored.pop(timer.slot, None)
+        else:
+            stored[timer.slot] = timer
+
+    async def fake_read(client):
+        return [stored.get(i, DeviceTimer(i)) for i in range(11)]
+
+    offset = {"value": 60}  # winter, UTC+1
+    fake_client = MagicMock()
+    fake_client.disconnect = AsyncMock()
+    with (
+        patch.object(bluetooth, "async_ble_device_from_address", return_value=MagicMock()),
+        patch(
+            "custom_components.xiaomi_mosquito.coordinator.establish_connection",
+            AsyncMock(return_value=fake_client),
+        ),
+        patch(
+            "custom_components.xiaomi_mosquito.coordinator.legacy_login",
+            AsyncMock(return_value=MagicMock(firmware="1.0.0")),
+        ),
+        patch("custom_components.xiaomi_mosquito.coordinator.sync_clock", AsyncMock()),
+        patch("custom_components.xiaomi_mosquito.coordinator.write_timer", fake_write),
+        patch("custom_components.xiaomi_mosquito.coordinator.read_timers", fake_read),
+        patch.object(WX08ZMCoordinator, "_utc_offset", staticmethod(lambda: offset["value"])),
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_schedule",
+            {"device_id": device.id, "slot": 0, "start": "21:00", "end": "07:00"},
+            blocking=True,
+            return_response=True,
+        )
+        assert (stored[0].start_h, stored[0].end_h) == (20, 6)
+        assert entry.data["devices"][MAC]["schedule_utc_offset"] == 60
+        assert not coordinator.dst_adjust_pending
+
+        offset["value"] = 120  # summer time starts
+        assert coordinator.dst_adjust_pending
+        await coordinator._async_check_dst()
+        assert (stored[0].start_h, stored[0].end_h) == (19, 5)
+        assert entry.data["devices"][MAC]["schedule_utc_offset"] == 120
+        assert coordinator.state.schedules[0]["start"] == "21:00"
+        assert not coordinator.dst_adjust_pending
+
+        # with the option off nothing is rewritten (like Mi Home: they move one hour)
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, "adjust_schedules_dst": False}
+        )
+        await hass.async_block_till_done()
+        coordinator = _coord(entry)
+        offset["value"] = 60
+        assert not coordinator.dst_adjust_pending
+        result = await hass.services.async_call(
+            DOMAIN, "get_schedules", {"device_id": device.id}, blocking=True, return_response=True
+        )
+        assert (stored[0].start_h, stored[0].end_h) == (19, 5)
+        assert result["schedules"][0]["start"] == "20:00"

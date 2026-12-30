@@ -108,10 +108,12 @@
           "ble_power_on_payload": "Datos para encender (hex)",
           "ble_power_off_payload": "Datos para apagar (hex)",
           "ble_encrypt_payload": "Cifrar datos con la sesión (RC4/token)",
-          "auto_add_devices": "Añadir automáticamente los repelentes nuevos de la cuenta"
+          "auto_add_devices": "Añadir automáticamente los repelentes nuevos de la cuenta",
+          "adjust_schedules_dst": "Ajustar las programaciones al cambio de hora"
         },
         "data_description": {
-          "auto_add_devices": "Cuando se vincula un repelente a la cuenta de Xiaomi aparece en Home Assistant tras el siguiente reinicio o recarga."
+          "auto_add_devices": "Cuando se vincula un repelente a la cuenta de Xiaomi aparece en Home Assistant tras el siguiente reinicio o recarga.",
+          "adjust_schedules_dst": "El aparato guarda las programaciones en UTC. Cuando cambia la hora, Home Assistant las vuelve a escribir por Bluetooth para que mantengan la misma hora local."
         }
       }
     },

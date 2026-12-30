@@ -20,6 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import (
     async_get_clientsession,
 )
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
@@ -42,6 +43,7 @@ from .const import (
     CONF_DEVICES,
     CONF_DID,
     CONF_NAME,
+    CONF_SCHEDULE_OFFSET,
     CONF_TOKEN,
     CONTROL_AUTO,
     CONTROL_BLE,
@@ -57,6 +59,7 @@ from .const import (
     OPT_BLE_STALE,
     OPT_CLOUD_POLL,
     OPT_CONTROL_MODE,
+    OPT_DST_ADJUST,
     SERVICE_FE95,
     SOURCE_BLE,
     SOURCE_CLOUD,
@@ -67,7 +70,15 @@ from .const import (
 )
 from .exceptions import XiaomiCloudAuthError, XiaomiCloudError
 from .mibeacon import MiBeaconError, MiBeaconKeyError, parse_mibeacon
-from .timers import APP_SLOTS, BUTTON_SLOT, DeviceTimer, Schedule, from_device, to_device
+from .timers import (
+    APP_SLOTS,
+    BUTTON_SLOT,
+    DeviceTimer,
+    Schedule,
+    from_device,
+    reoffset,
+    to_device,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -129,6 +140,7 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         self.data = self.state
         self._ble_lock = asyncio.Lock()
         self._unsub_ble: Any = None
+        self._unsub_dst: Any = None
         self._logged_bad_key = False
 
     # ----------------------------------------------------------- properties
@@ -209,6 +221,9 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         )
         if last := bluetooth.async_last_service_info(self.hass, self.mac, connectable=False):
             self._async_handle_bluetooth(last, bluetooth.BluetoothChange.ADVERTISEMENT)
+        self._unsub_dst = async_track_time_interval(
+            self.hass, self._async_check_dst, timedelta(hours=1), name=f"{DOMAIN} DST {self.mac}"
+        )
 
     @callback
     def async_stop(self) -> None:
@@ -216,6 +231,9 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         if self._unsub_ble:
             self._unsub_ble()
             self._unsub_ble = None
+        if self._unsub_dst:
+            self._unsub_dst()
+            self._unsub_dst = None
 
     @callback
     def _async_handle_bluetooth(
@@ -443,39 +461,97 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
         return status
 
     # ------------------------------------------------------------ schedules
+    # The device stores schedules in UTC (like the Mi Home plugin). The UTC
+    # offset used to write them is remembered per device; when it changes
+    # (daylight saving time) every schedule is written again with the same
+    # local times.
     @staticmethod
     def _utc_offset() -> int:
         offset = dt_util.now().utcoffset()
         return int(offset.total_seconds() // 60) if offset else 0
 
+    @property
+    def schedule_offset(self) -> int | None:
+        """UTC offset (minutes) the schedules in the device were written with."""
+        value = self.device.get(CONF_SCHEDULE_OFFSET)
+        return int(value) if value is not None else None
+
+    @property
+    def dst_adjust_pending(self) -> bool:
+        """True when the schedules must be moved to the current UTC offset."""
+        return (
+            bool(self.options.get(OPT_DST_ADJUST, True))
+            and self.schedule_offset is not None
+            and self.schedule_offset != self._utc_offset()
+        )
+
     @callback
-    def _store_timers(self, timers: list[DeviceTimer]) -> list[dict[str, Any]]:
-        offset = self._utc_offset()
+    def _save_schedule_offset(self, offset: int) -> None:
+        if self.schedule_offset == offset:
+            return
+        entry = self.config_entry
+        devices = {mac: dict(dev) for mac, dev in entry.data.get(CONF_DEVICES, {}).items()}
+        if self.mac not in devices:
+            return
+        devices[self.mac][CONF_SCHEDULE_OFFSET] = offset
+        self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_DEVICES: devices}
+        )
+
+    @callback
+    def _store_timers(self, timers: list[DeviceTimer], offset: int) -> list[dict[str, Any]]:
         schedules = [
             sched.as_dict() for t in timers if (sched := from_device(t, offset)) is not None
         ]
         self.state.schedules = schedules
         self.state.schedules_read = dt_util.utcnow()
+        self._save_schedule_offset(offset)
         self.async_update_listeners()
         return schedules
 
+    async def _async_align_timers(self, client: Any) -> tuple[list[DeviceTimer], int]:
+        """Read the slots and, after a DST change, rewrite them for the current offset.
+
+        Returns the slots and the offset they are now stored with.
+        """
+        timers = await read_timers(client)
+        current = self._utc_offset()
+        stored = self.schedule_offset
+        if stored is None or stored == current:
+            return timers, current
+        if not self.options.get(OPT_DST_ADJUST, True):
+            return timers, current  # like Mi Home: no adjustment
+        for timer in timers:
+            if not timer.empty:
+                await write_timer(client, reoffset(timer, stored, current))
+        _LOGGER.info(
+            "%s: schedules moved from UTC%+d min to UTC%+d min (daylight saving time)",
+            self.mac,
+            stored,
+            current,
+        )
+        return await read_timers(client), current
+
     async def async_read_schedules(self) -> list[dict[str, Any]]:
-        """Read the schedules stored in the device."""
+        """Read the schedules stored in the device (adjusting them after DST)."""
         try:
             async with self.ble_session() as (client, _session):
-                timers = await read_timers(client)
+                timers, offset = await self._async_align_timers(client)
         except Exception as err:
             raise HomeAssistantError(f"Could not read the schedules: {err}") from err
-        return self._store_timers(timers)
+        return self._store_timers(timers, offset)
 
     async def async_set_schedule(self, schedule: Schedule) -> list[dict[str, Any]]:
         """Create or replace one schedule (slot 0-9, 10 = button schedule)."""
-        timer = to_device(schedule, self._utc_offset())
-        return await self._async_write_timer(timer)
+        if not 0 <= schedule.slot <= BUTTON_SLOT:
+            raise HomeAssistantError(f"Schedule slot must be 0-{BUTTON_SLOT}")
+        return await self._async_write_timer(schedule.slot, schedule)
 
     async def async_delete_schedule(self, slot: int) -> list[dict[str, Any]]:
         """Delete one schedule."""
-        return await self._async_write_timer(DeviceTimer(slot))
+        if not 0 <= slot <= BUTTON_SLOT:
+            raise HomeAssistantError(f"Schedule slot must be 0-{BUTTON_SLOT}")
+        return await self._async_write_timer(slot, None)
 
     async def async_free_slot(self) -> int:
         """First empty app slot (reads the device when the list is unknown)."""
@@ -488,16 +564,30 @@ class WX08ZMCoordinator(DataUpdateCoordinator[WX08ZMState]):
                 return slot
         raise HomeAssistantError(f"All {APP_SLOTS} schedules are in use")
 
-    async def _async_write_timer(self, timer: DeviceTimer) -> list[dict[str, Any]]:
-        if not 0 <= timer.slot <= BUTTON_SLOT:
-            raise HomeAssistantError(f"Schedule slot must be 0-{BUTTON_SLOT}")
+    async def _async_write_timer(
+        self, slot: int, schedule: Schedule | None
+    ) -> list[dict[str, Any]]:
         try:
             async with self.ble_session() as (client, _session):
+                # first bring the other slots to the current offset, so all of
+                # them are stored with the same one
+                _timers, offset = await self._async_align_timers(client)
+                timer = to_device(schedule, offset) if schedule else DeviceTimer(slot)
                 await write_timer(client, timer)
                 timers = await read_timers(client)
         except Exception as err:
             raise HomeAssistantError(f"Could not save the schedule: {err}") from err
-        return self._store_timers(timers)
+        return self._store_timers(timers, offset)
+
+    async def _async_check_dst(self, _now: datetime | None = None) -> None:
+        """Hourly: rewrite the schedules after a daylight saving change."""
+        if not self.dst_adjust_pending or not self.token:
+            return
+        try:
+            await self.async_read_schedules()
+        except HomeAssistantError as err:
+            # out of range or busy: try again at the next check
+            _LOGGER.debug("%s: daylight saving adjustment pending: %s", self.mac, err)
 
     @callback
     def _set_optimistic(self, on: bool) -> None:

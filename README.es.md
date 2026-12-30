@@ -158,9 +158,13 @@ data:
   days: [mon, tue, wed, thu, fri, sat, sun]
 ```
 
-Las horas se guardan en UTC, como hace el plugin de Mi Home; después de un
-cambio de horario (verano/invierno) vuelve a guardar la programación (o deja que
-lo haga una automatización de Home Assistant).
+Las horas se guardan en UTC, como hace el plugin de Mi Home. **El cambio de hora
+se ajusta solo**: Home Assistant recuerda con qué diferencia con UTC se guardaron
+las programaciones, la revisa cada hora y, cuando cambia, las vuelve a escribir
+por Bluetooth con las mismas horas locales (lo reintenta cada hora si el aparato
+no está al alcance). Se puede desactivar en *Opciones* (*Ajustar las
+programaciones al cambio de hora*); entonces se desplazan una hora, como en Mi
+Home.
 
 ## Acciones (services)
 

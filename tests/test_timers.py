@@ -18,6 +18,7 @@ from wx08zm.timers import (
     days_to_mask,
     from_device,
     mask_to_days,
+    reoffset,
     to_device,
 )
 
@@ -95,3 +96,14 @@ async def test_read_write_delete():
 
     await sync_clock(dev, 0x12345678)
     assert dev.writes[-1] == (CHAR_ZIMI_CLOCK, bytes.fromhex("78563412"))
+
+
+def test_reoffset_keeps_local_time():
+    # 21:00-07:00 Mon-Fri saved in winter (UTC+1), summer is UTC+2
+    winter = to_device(
+        Schedule(0, False, time(21, 0), time(7, 0), ["mon", "tue", "wed", "thu", "fri"]), 60
+    )
+    summer = reoffset(winter, 60, 120)
+    assert (summer.start_h, summer.end_h, summer.enable) == (19, 5, 0)
+    assert from_device(summer, 120) == from_device(winter, 60)
+    assert reoffset(DeviceTimer(5), 60, 120).empty
